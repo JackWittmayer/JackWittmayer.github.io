@@ -317,6 +317,7 @@
   .section-note { color: var(--dim); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .prog { display: flex; flex-wrap: wrap; align-items: center; margin-top: 4px; }
   .prog .c { background: var(--raised); border-radius: 8px; padding: 3px 10px; font-weight: 800; font-size: 18px; margin: 3px 6px 3px 0; }
+  .prog .brk { flex-basis: 100%; width: 100%; height: 0; }      /* next four measures start a new line */
   .prog .bar { width: 2px; height: 22px; background: var(--border); border-radius: 1px; margin-right: 6px; }
 
   /* details (phone only) */
@@ -1347,7 +1348,7 @@
 
 </script>
 <script>
-const PAGE = "0f44d98f81";
+const PAGE = "812deb4a79";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1562,8 +1563,28 @@ function currentMode() {
 function view(a, mode) {
   const R = realVersion();
   if (mode === "real" && R) return { chords: R.chords, sections: R.sections, strum: a.strum, capo: R.capo, idx: 3 };
-  if (mode === "power" && a.power) return { chords: a.power.chords, sections: a.power.sections, strum: a.power.strum, capo: 0, idx: 2 };
-  return { chords: a.chords, sections: a.sections, strum: a.strum, capo: a.capo, idx: 1 };
+  if (mode === "power" && a.power) return { chords: a.power.chords, sections: sheetMap(R, 2) || a.power.sections, strum: a.power.strum, capo: 0, idx: 2 };
+  return { chords: a.chords, sections: sheetMap(R, 1) || a.sections, strum: a.strum, capo: a.capo, idx: 1 };
+}
+/* The song map must say what the chords over the lyrics say (the owner, 2026-12-05: "song map shows different chords
+   from what's above lyrics"). Both then come from the one chord sheet: its parts (the Real version), with each of
+   its chords turned into the easy or power chord the lyric lines use for it. Null when that can't be done (no
+   sheet under the lyrics, or a chord the lines never use): the arrangement's own map is shown then. */
+function sheetMap(R, idx) {
+  const L = lyrics;
+  if (!R || !R.sections || !L || !L.chords_from || !L.lines || (R.url && R.url !== L.chords_from)) return null;
+  const to = {};
+  L.lines.forEach(l => (l.ch || []).forEach(c => {
+    const real = String(c[3] || "").split(" "), mine = String(c[idx] || "").split(" ");
+    if (real.length === mine.length) real.forEach((r, i) => { if (r && mine[i]) to[r] = mine[i]; });
+  }));
+  const out = [];
+  for (let i = 0; i < R.sections.length; i++) {
+    const sec = R.sections[i], prog = sec.progression.map(c => c === "|" ? c : to[c]);
+    if (prog.some(c => !c)) return null;
+    out.push({ name: sec.name, note: sec.note, progression: prog });
+  }
+  return out;
 }
 
 /* ---------- arrangement ---------- */
@@ -1665,7 +1686,7 @@ function renderSheet(a, mode) {
   $("sections").innerHTML = v.sections.map((s, i) => `<div class="section" data-n="${esc(normName(s.name))}">` +
     `<div class="section-head"><span class="section-name">${esc(s.name)}</span>` +
     (s.note ? `<span class="section-note">${esc(s.note)}</span>` : "") + `</div>` +
-    `<div class="prog">${s.progression.map(c => c === "|" ? `<span class="bar"></span>` : `<span class="c">${esc(name(c))}</span>`).join("")}</div></div>`).join("");
+    `<div class="prog">${progHTML(s.progression, name)}</div></div>`).join("");
 
   $("chips").innerHTML = [
     `${Math.round(tm.bpm)} BPM${a.bpm_source && a.bpm_source !== "estimate" ? " (" + a.bpm_source + ")" : ""}`,
@@ -1687,6 +1708,18 @@ function renderSheet(a, mode) {
   $("sources").innerHTML = links.length
     ? "Chords from " + links.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(new URL(u).hostname.replace(/^(www|m|tabs)\./, ""))}</a>`).join(", ")
     : a.method === "memory" ? "No chord sheets found online — worked out from memory." : "";
+}
+
+// A part's chords in the song map: four measures to a line (the owner, 2026-12-05), a bar line between measures.
+function progHTML(progression, name) {
+  const measures = [[]];
+  progression.forEach(c => { if (c === "|") measures.push([]); else measures[measures.length - 1].push(c); });
+  if (!measures[measures.length - 1].length) measures.pop();
+  if (measures.length === 1 && progression.indexOf("|") < 0) {      // a map with no bar lines (from a chord sheet): four chords to a line
+    return measures[0].map((c, i) => `<span class="c">${esc(name(c))}</span>` + ((i + 1) % 4 === 0 && i + 1 < measures[0].length ? `<span class="brk"></span>` : "")).join("");
+  }
+  return measures.map((m, i) => m.map(c => `<span class="c">${esc(name(c))}</span>`).join("") +
+    (i + 1 === measures.length ? "" : (i + 1) % 4 === 0 ? `<span class="brk"></span>` : `<span class="bar"></span>`)).join("");
 }
 
 /* ---------- lyrics ---------- */
