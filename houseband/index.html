@@ -694,6 +694,12 @@
       <button class="rh-tap" id="rh-change" type="button" title="Key: C">Tap chord changes</button>
       <span class="dev-msg" id="rh-mark-msg" style="flex: 1 1 12em">Tap “1” for a few bars: the song moves to fit (when Auto-fit is on). Chord-change taps only measure.</span>
     </div>
+    <div class="rh-row"><span class="rh-k">Tempo</span>
+      <input id="rh-tempo" type="range" min="40" max="120" step="5" value="100" style="flex: 1 1 10em; max-width: 22em">
+      <span class="rh-val" id="rh-tempo-val">100%</span>
+      <button class="pill hidden" id="rh-tempo-back" type="button">Back to the music</button>
+      <span class="dev-msg" id="rh-tempo-msg" style="flex: 1 1 12em">Slide to practise slower or faster: Spotify pauses, this screen keeps going at that speed.</span>
+    </div>
     <div class="rh-row">
       <button class="rh-tap" id="rh-tap" type="button">Tap the beat</button>
       <button class="pill on heard-only" id="rh-tap-auto" type="button" title="Move the beat to fit the taps">Auto-fit</button>
@@ -1381,7 +1387,7 @@
 
 </script>
 <script>
-const PAGE = "ace895d289";
+const PAGE = "442eabb097";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1446,7 +1452,19 @@ let held = null;                // a correction just made here, kept until the s
 let userScrolledAt = -1e9, lineChangedAt = 0;
 
 /* ---------- playback clock: smooth between polls, jump on seeks ---------- */
-function rawPos() { return clock.playing ? clock.base + (performance.now() - clock.at) : clock.base; }
+/* Practice tempo (Developer tab's slider): this screen runs the song by itself at a chosen share of its speed. Spotify
+   is paused meanwhile (its sound would no longer fit), and what it reports is ignored until "Back to the music". */
+let free = { on: false, rate: 1, id: null };
+function rawPos() { return clock.playing ? clock.base + (performance.now() - clock.at) * (free.on ? free.rate : 1) : clock.base; }
+function freeSet(rate) {
+  if (!state || !state.track) return false;
+  const first = !free.on || free.id !== state.track.id;
+  clock = { base: Math.max(0, rawPos()), at: performance.now(), playing: true, id: state.track.id };
+  free = { on: true, rate, id: state.track.id };
+  state.playing = true;
+  return first;
+}
+function freeOff() { if (!free.on) return; clock = { base: rawPos(), at: performance.now(), playing: clock.playing, id: clock.id }; free = { on: false, rate: 1, id: null }; }
 function songPos() { return rawPos() + clockTrim; }
 /* When this very window makes the sound (its own Spotify player: the laptop and the website), the player itself says
    where the song is, to a few ms. That beats Spotify's reported position (0.1 to 0.3 s out), which is then ignored. */
@@ -1454,7 +1472,7 @@ let ownClock = { id: null, at: 0 };
 function ownClockTake(st) {
   const cur = st && st.track_window && st.track_window.current_track, t = state && state.track;
   if (!cur || !t || (cur.id !== t.id && !(cur.linked_from && cur.linked_from.id === t.id) && !(cur.name === t.title && Math.abs(st.duration - t.duration_ms) < 3000))) return;
-  if (st.paused || st.loading) { ownClock.id = null; return; }
+  if (st.paused || st.loading || free.on) { ownClock.id = null; return; }
   const now = performance.now(), at = now - Math.max(0, Math.min(2000, Date.now() - st.timestamp)), sample = st.position + (now - at);
   const fresh = ownClock.id !== t.id || clock.id !== t.id || !clock.playing || Math.abs(sample - rawPos()) > 250;
   ownClock = { id: t.id, at: now };
@@ -1465,6 +1483,7 @@ const ownClockOn = id => ownClock.id === id && performance.now() - ownClock.at <
 setInterval(() => { if (laptop.player && laptop.player.getCurrentState && state && state.playing) laptop.player.getCurrentState().then(ownClockTake).catch(() => {}); }, 1000);
 function updateClock(s, sentAt, gotAt) {
   const t = s.track; if (!t) return;
+  if (free.on) return;                             // practice tempo: this screen keeps its own time
   if (s.playing && ownClockOn(t.id)) return;      // this window's own player is the clock
   const same = clock.id === t.id && s.playing && clock.playing;
   if (same && gotAt - sentAt > 1500) return;      // slow reply: its timing is too vague to trust
@@ -2477,6 +2496,9 @@ async function poll() {
     $("tabs").classList.toggle("hidden", isTV || !s.can_control);   // friends on the Wi-Fi: look, don't touch
     if (held && s.track && held.id === s.track.id && performance.now() < held.until) s.prefs = Object.assign({}, s.prefs, held.values);
     if (state && (s.clock || "") !== (state.clock || "")) clockTrim = 0;
+    if (free.on) {      // practice tempo goes on through Spotify's "paused"; another song, or the end of this one, ends it
+      if (s.track && s.track.id === free.id && rawPos() < (s.track.duration_ms || 1e9)) s.playing = true; else { freeOff(); freeShow(); }
+    }
     state = s; updateClock(s, sent, got); ampTake(s.amp); laptopTake(s.laptop); render();
   } catch (e) { /* server restarting or wifi blip: keep last state */ }
   polling = false;
@@ -3356,7 +3378,33 @@ function moveToTaps(ms) {       // positive: our beat comes too soon for the tap
   if (tapRun.exact) setSongPref("sync_offset_ms", Math.max(-3000, Math.min(3000, rh.nudge + ms)), "taps");
   else { clockTrim -= ms; renderRhythm(); }
 }
+function freeShow() {
+  const pct = free.on ? Math.round(free.rate * 100) : 100, bpm = rh.beatMs ? Math.round(60000 / rh.beatMs * pct / 100) : null;
+  $("rh-tempo").value = pct;
+  $("rh-tempo-val").textContent = pct + "%" + (bpm ? ` · ${bpm} bpm` : "");
+  $("rh-tempo-back").classList.toggle("hidden", !free.on);
+  if (!free.on) $("rh-tempo-msg").textContent = "Slide to practise slower or faster: Spotify pauses, this screen keeps going at that speed.";
+}
+$("rh-tempo").addEventListener("input", () => {
+  if (!state || !state.track) { $("rh-tempo").value = 100; $("rh-tempo-msg").textContent = "Play a song first."; return; }
+  const first = freeSet(+$("rh-tempo").value / 100);
+  freeShow(); render();
+  if (first) {
+    $("rh-tempo-msg").textContent = "Pausing Spotify… this screen keeps going (other screens stop with Spotify).";
+    post("/api/dev/transport", { do: "pause" }).then(r => { $("rh-tempo-msg").textContent = r.ok ? "Spotify is paused. This screen keeps going at your speed; other screens stop with Spotify." : "Couldn’t pause Spotify: " + r.error; })
+      .catch(() => { $("rh-tempo-msg").textContent = "Couldn’t reach the server: Spotify may still be playing."; });
+  }
+});
+$("rh-tempo-back").addEventListener("click", () => {
+  if (!free.on) return;
+  const at = Math.max(0, Math.round(rawPos()));
+  freeOff(); freeShow();
+  $("rh-tempo-msg").textContent = "Starting Spotify again from here…";
+  post("/api/dev/transport", { do: "resume", position_ms: at }).then(r => { $("rh-tempo-msg").textContent = r.ok ? "Back with the music." : "Couldn’t start Spotify: " + r.error; setTimeout(freeShow, 5000); poll(); })
+    .catch(() => { $("rh-tempo-msg").textContent = "Couldn’t reach the server."; });
+});
 function tapBeat(stamp) {
+  if (free.on) { $("rh-tap-msg").textContent = "Taps are off at a practice tempo (there is no music to tap to)."; return; }
   if (!rh.on || !state || !state.playing || !state.track) return;
   if (!heardBeat()) return tapNewBeat(stamp);      // no heard beat for this song: the taps make one
   if (!rh.beats.length) return;
@@ -3399,6 +3447,7 @@ function endTapRun() { saveTaps(); taps = []; tapRun = null; }
    saved as they are. Nothing on screen is moved by them. A run ends four seconds after its last tap. */
 let marks = null, markTimer = null;
 function markTap(kind, stamp) {
+  if (free.on) { $("rh-mark-msg").textContent = "Taps are off at a practice tempo (there is no music to tap to)."; return; }
   if (!rh.on || !state || !state.playing || !state.track || !rh.beats.length) return;
   if (kind === "changes" && !rh.blocks.length) { $("rh-mark-msg").textContent = "No chords are lined up on this song."; return; }
   if (marks && (marks.kind !== kind || marks.id !== state.track.id)) saveMarks();
