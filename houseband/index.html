@@ -1150,7 +1150,7 @@
       arrangement_step: t && !song.arrangement ? (kept && kept.known ? "Looking up the chords" : "New song: the home server is getting it ready") : null,
       prefs: t ? Object.assign({}, role === "guest" ? now.hostPrefs : null, prefs(t.id)) : {},
       offset_ms: store.get("offset", 0), level: now.level, instruments: store.get("instruments", { guitar: true }),
-      learned_offset_ms: 0, learned_from: 0, next: now.next, viewer_rhythm: false, viewer_words: true, look: now.look,
+      learned_offset_ms: 0, learned_from: 0, next: now.next, viewer_rhythm: false, viewer_words: false,   /* no word-by-word lighting on the website for now (the owner, 2026-12-05) */ look: now.look,
       server_time: Date.now() / 1000 };
     if (!t) { state.arrangement = null; state.lyrics = { state: "none" }; }
     else {
@@ -1323,7 +1323,7 @@
 
 </script>
 <script>
-const PAGE = "86f6221293";
+const PAGE = "799eebbe10";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
