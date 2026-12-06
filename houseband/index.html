@@ -163,11 +163,11 @@
   .rh-nextline span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rh-nextline b { flex: none; margin-left: 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .rh-row { display: flex; align-items: center; flex-wrap: wrap; margin-top: 8px; font-size: 14px; }
-  .rh-k { flex: 0 0 6.6em; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+  .rh-k { flex: 0 0 7.6em; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
   .rh-val { min-width: 4.4em; text-align: center; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; margin-right: 6px; white-space: nowrap; }
   .rh-val small { display: block; font-size: 11px; font-weight: 600; color: var(--dim); }
   @media (max-width: 480px) {
-    .rh-k { flex-basis: 5.3em; font-size: 11px; }
+    .rh-k { flex-basis: 6.4em; font-size: 11px; }
     .rh-row .pill { padding: 4px 9px; margin-right: 4px; }
   }
   .pill { font: inherit; font-size: 13px; font-weight: 700; border: 1px solid var(--border); border-radius: 999px; padding: 4px 11px; margin: 3px 6px 3px 0; background: var(--raised); color: var(--text); cursor: pointer; font-variant-numeric: tabular-nums; }
@@ -252,6 +252,22 @@
   .hw-block { position: absolute; top: 8px; bottom: 8px; border-radius: 10px; display: flex; align-items: center; padding-left: 10px; font-weight: 850; font-size: 24px; color: #160f08; white-space: nowrap; overflow: hidden; border-right: 3px solid var(--raised); }
   .hw-block span { display: inline-block; will-change: transform; }
   .rh-hw { height: 56px; }
+  /* the guitar view: the shape to hold now, and the ones coming */
+  .rh-guitar { display: flex; align-items: flex-end; margin-top: 8px; overflow: hidden; min-height: 96px; }
+  .rh-guitar .gv { flex: 0 0 62px; margin-right: 8px; text-align: center; opacity: .5; }
+  .rh-guitar .gv.now { flex-basis: 104px; opacity: 1; background: #2b2420; border-radius: 12px; padding: 5px 5px 0; }
+  .rh-guitar .gv .nm { font-weight: 800; font-size: 13px; white-space: nowrap; }
+  .rh-guitar .gv.now .nm { font-size: 19px; }
+  .rh-guitar .gv svg { width: 100%; display: block; }
+  .rh-guitar .gv .none { font-size: 11px; color: var(--dim); padding: 18px 0; }
+  .rh-guitar .gv-capo { margin-left: auto; align-self: center; color: var(--dim); font-size: 12px; font-weight: 700; white-space: nowrap; }
+  /* the mixer: a volume for the music, each instrument of the band, and the metronome */
+  .rh-mixer { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); grid-gap: 4px 18px; margin-top: 6px; }
+  .rh-mixer .mx { display: flex; align-items: center; font-size: 13px; }
+  .rh-mixer .mx span { flex: 0 0 6.2em; font-weight: 700; color: var(--dim); }
+  .rh-mixer .mx input { flex: 1 1 0; min-width: 0; }
+  .rh-mixer .mx b { flex: 0 0 2.4em; text-align: right; font-variant-numeric: tabular-nums; }
+  .rh-mixer .mx.off { opacity: .45; }
   .rh-hw .hw-bar { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; mix-blend-mode: difference; opacity: .6; }      /* seen on a block and off it */
   .rh-hw .hw-bar.beat { top: 0; bottom: 78%; width: 1px; margin-left: 0; opacity: .45; }
   .hw-past { position: absolute; left: 0; top: 0; bottom: 0; width: 18%; background: rgba(32, 27, 24, .6); }
@@ -658,6 +674,8 @@
       <!-- the chord highway, as the play-along screens would show it, with the heard bar lines behind it: here it shows
            every heard line-up, also one that failed its check (the top line of the card says which) -->
       <div class="highway rh-hw hidden" id="rh-highway"><div class="hw-track" id="rh-hw-track"></div><div class="hw-past"></div><div class="hw-line"></div></div>
+      <!-- the guitar view: the shape to hold now, large, and the next ones beside it -->
+      <div class="rh-guitar hidden" id="rh-guitar"></div>
     </div>
     <div class="rh-lyric needs-words" id="rh-lyric">
       <div class="rh-line" id="rh-line">–</div>
@@ -665,10 +683,19 @@
       <div class="rh-nextline"><span id="rh-nextline"></span><b id="rh-line-in"></b></div>
       <div class="rh-wordnote hidden" id="rh-word-note">Lines are on their real times; the word lit within a line is an estimate.</div>
     </div>
-    <div class="rh-row needs-beat"><span class="rh-k">Click</span>
+    <div class="rh-row needs-beat"><span class="rh-k">Metronome</span>
       <button class="pill" id="rh-click-here" type="button">Here</button><button class="pill heard-only" id="rh-click-server" type="button">Server speakers</button>
       <span class="dev-msg" id="rh-click-msg"></span>
       <button class="pill hidden" id="rh-play-there" type="button">Play it there</button>
+    </div>
+    <div class="rh-row needs-beat" id="rh-band-row"><span class="rh-k">Band</span>
+      <button class="pill" id="rh-band" type="button">Play the chords</button>
+      <span class="dev-msg" id="rh-band-msg" style="flex: 1 1 12em">This screen plays the song’s chords in time, an instrument each. Set how loud each one is below.</span>
+    </div>
+    <div class="rh-mixer needs-beat" id="rh-mixer"></div>
+    <div class="rh-row needs-beat heard-only hidden" id="rh-ai-row"><span class="rh-k">AI hears</span>
+      <span class="rh-val" id="rh-ai-chord">–</span>
+      <span class="dev-msg" id="rh-ai-msg" style="flex: 1 1 12em"></span>
     </div>
     <div class="rh-row needs-beat heard-only" id="rh-sync-row"><span class="rh-k">Beat + chords</span>
       <button class="pill" type="button" data-nudge="sync_offset_ms" data-ms="-50">−50</button><button class="pill" type="button" data-nudge="sync_offset_ms" data-ms="-10">−10</button>
@@ -1387,7 +1414,7 @@
 
 </script>
 <script>
-const PAGE = "2f67cddb13";
+const PAGE = "04af30c72f";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2006,6 +2033,11 @@ function liveChordHTML(name, tag, cls) {
    On the laptop (state.laptop.here), the TV window holds a Spotify player of its own, "House Band laptop": songs sent
    to it in Spotify play here, silent unless the owner turns the sound on (Developer → Screens, or the corner bar).
    The browser only lets a page make sound after a click, hence the Start screen (which also goes full screen). */
+/* The band's mixer (the band itself is further down, by the Rhythm card): how loud the music, each instrument and the
+   metronome are, 0 to 100, kept on this device. */
+const BAND_PARTS = [["music", "Music"], ["guitar", "Guitar"], ["piano", "Piano"], ["bass", "Bass"], ["strings", "Strings"], ["click", "Metronome"]];
+const band = { on: false, ctx: null, bus: {}, vol: { music: 100, guitar: 70, piano: 0, bass: 60, strings: 0, click: 70 }, events: [], need: [], next: -1, live: [], sounds: {}, log: null, lastPos: 0, lastAt: 0 };
+try { const kept = JSON.parse(localStorage.getItem("gd-band") || "{}"); BAND_PARTS.forEach(p => { if (typeof kept[p[0]] === "number") band.vol[p[0]] = Math.max(0, Math.min(100, kept[p[0]])); }); } catch (e) {}
 const laptop = { on: false, started: false, player: null, ready: false, sound: false, said: "" };
 const LAPTOP_DEVICE = "House Band laptop";
 function laptopSay(text) { laptop.said = text; $("laptop-said").textContent = text; }
@@ -2020,7 +2052,7 @@ function laptopTake(info) {
   $("laptop-sound").classList.toggle("on", laptop.sound);
   $("laptop-sound").textContent = laptop.sound ? "Sound on" : "Silent";
 }
-function laptopVolume() { if (laptop.player) laptop.player.setVolume(laptop.sound ? 0.8 : 0).catch(() => {}); }
+function laptopVolume() { if (laptop.player) laptop.player.setVolume(laptop.sound ? 0.8 * band.vol.music / 100 : 0).catch(() => {}); }
 function laptopPlayer() {
   if (laptop.player || document.getElementById("spotify-sdk")) return;
   window.onSpotifyWebPlaybackSDKReady = () => {
@@ -3088,7 +3120,8 @@ if (location.hash === "#amp" && !isTV) setTimeout(() => { setTab("dev"); if (!am
 const SPEAKERS = "House Band speakers", SPEAKERS_HERE = "House Band Mac mini";      // loafserver's, and the Mac mini's own
 const onSpeakers = device => device === SPEAKERS || device === SPEAKERS_HERE;
 const rh = { on: false, key: null, beats: [], blocks: [], wordAt: [], wordEls: [], word: -2, bpb: 4, phase: 0, nudge: 0, songBeatMs: 500, changes: false, slots: 0, dotEls: [], slotEls: [],
-             i: -2, alive: null, slot: -2, line: -2, bar: "", due: "", chord: undefined, nowChord: null, lineText: "", lastPos: 0, lastAt: 0 };
+             i: -2, alive: null, slot: -2, line: -2, bar: "", due: "", chord: undefined, nowChord: null, lineText: "", lastPos: 0, lastAt: 0,
+             flat: [], flatAt: -2, ai: [], aiAt: -2 };
 /* The beat's length. A song that changes tempo (Come On Eileen) has no one length: it is read off the heard beats
    around where the song is (four beats either side). */
 Object.defineProperty(rh, "beatMs", { get() {
@@ -3111,6 +3144,200 @@ function syllables(word) {     // near enough for spreading a line's words over 
   return Math.max(1, groups);
 }
 
+/* ---------- the band, the mixer and the guitar view ----------
+   The owner liked these in ChordMini (2026-12-06): the chords played out loud by an instrument each, a volume for
+   every instrument, a metronome, and the chord shapes going by. Here the sounds are made by this screen, with no
+   sound files to fetch: plucked strings (a burst of noise going round a delay as long as the note's wave) for the
+   guitar and the bass, a sum of fading partials for the piano, filtered saws for the strings. Notes are handed to
+   the sound system a fifth of a second ahead, against the song's clock: so the band keeps time with the music, and
+   with the practice tempo while Spotify is paused. The chords are the highway's (rh.blocks): the guitar plays the
+   very shape shown, capo and all, in the song's own strum pattern; a chord that changes between beats is struck
+   where it changes. */
+const BAND_BASE = { guitar: 0.42, piano: 0.5, bass: 0.85, strings: 0.16, click: 2 };
+function soundCtx() {            // one sound engine for the metronome and the band; a phone only lets it start from inside a tap
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!clickHere.ctx && Ctx) { try { clickHere.ctx = new Ctx({ latencyHint: "interactive" }); } catch (e) { clickHere.ctx = new Ctx(); } }
+  const ctx = clickHere.ctx;
+  if (ctx && !band.ctx) {
+    band.ctx = ctx;
+    const squash = ctx.createDynamicsCompressor(); squash.connect(ctx.destination);      // several instruments at once never clip
+    BAND_PARTS.forEach(p => { if (p[0] !== "music") { const g = ctx.createGain(); g.connect(squash); band.bus[p[0]] = g; } });
+    bandLevels();
+  }
+  if (ctx && ctx.resume) ctx.resume();
+  return ctx;
+}
+function bandLevels() {
+  Object.keys(band.bus).forEach(k => { const v = band.vol[k] / 100; band.bus[k].gain.value = v * v * BAND_BASE[k]; });
+}
+function bandSound(part, midi) {      // one note of one instrument, worked out once and kept
+  const key = part + midi; if (band.sounds[key]) return band.sounds[key];
+  const ctx = band.ctx, sr = ctx.sampleRate, f = 440 * Math.pow(2, (midi - 69) / 12);
+  const len = Math.floor(sr * (part === "bass" ? 2.4 : 3)), buf = ctx.createBuffer(1, len, sr), d = buf.getChannelData(0);
+  let tune = 1;
+  if (part === "piano") {        // partials a little sharp, as a stiff string's are; the high ones fade first
+    for (let k = 1; k <= 10 && f * k < 6000; k++) {
+      const w = 2 * Math.PI * f * k * Math.sqrt(1 + 0.0004 * k * k) / sr, turn = 2 * Math.cos(w);
+      const fade = Math.exp(-1 / (sr * 2.2 * Math.pow(220 / f, 0.3) / (1 + 0.4 * (k - 1))));
+      let a = (k === 1 ? 1 : 0.75) / Math.pow(k, 1.15), s1 = 0, s2 = -Math.sin(w);
+      for (let i = 0; i < len; i++) { const v = turn * s1 - s2; s2 = s1; s1 = v; d[i] += a * v; a *= fade; }
+    }
+    const rise = Math.floor(sr * 0.004); for (let i = 0; i < rise; i++) d[i] *= i / rise;
+  } else {
+    const N = Math.max(2, Math.round(sr / f + 0.5)), line = new Float32Array(N);
+    let seed = midi * 7919 + 17; const noise = () => ((seed = (seed * 16807) % 2147483647) / 1073741823.5) - 1;      // the same every time
+    for (let i = 0; i < N; i++) line[i] = noise();
+    for (let pass = part === "bass" ? 6 : 1; pass > 0; pass--) { let prev = line[N - 1]; for (let i = 0; i < N; i++) { const x = line[i]; line[i] = (x + prev) / 2; prev = x; } }      // a softer pick
+    const loss = Math.pow(10, -3 / (f * (part === "bass" ? 2.6 : 4)));
+    for (let i = 0, q = 0; i < len; i++) { const nx = q + 1 === N ? 0 : q + 1; d[i] = line[q]; line[q] = (line[q] + line[nx]) * 0.5 * loss; q = nx; }
+    tune = f / (sr / (N - 0.5));          // the string is N samples long, less the half the averaging takes: the last few cents are made up in the playing
+  }
+  let peak = 0; for (let i = 0; i < len; i++) if (Math.abs(d[i]) > peak) peak = Math.abs(d[i]);
+  const tail = Math.floor(sr * 0.08);
+  for (let i = 0; i < len; i++) d[i] = d[i] / (peak || 1) * (i > len - tail ? (len - i) / tail : 1);
+  return band.sounds[key] = { buf, tune };
+}
+function bandWarm() {            // the notes this song needs, worked out a few at a time before they are due
+  if (!band.on || !band.ctx) return;
+  let made = 0;
+  while (band.need.length && made < 3) { const n = band.need.pop(); if (band.vol[n[0]] && !band.sounds[n[0] + n[1]]) { bandSound(n[0], n[1]); made++; } }
+  if (band.need.length) setTimeout(bandWarm, 20);
+}
+function bandNote(part, midi, when, secs, vel) {
+  const ctx = band.ctx, g = ctx.createGain();
+  g.connect(band.bus[part]);
+  if (part === "strings") {       // held for the whole chord: two saws a touch apart, through a filter, swelling in
+    const f = 440 * Math.pow(2, (midi - 69) / 12), low = ctx.createBiquadFilter(), end = when + Math.max(0.3, secs);
+    low.type = "lowpass"; low.frequency.value = 1500; low.connect(g);
+    g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(vel, when + 0.16); g.gain.setValueAtTime(vel, end); g.gain.linearRampToValueAtTime(0, end + 0.25);
+    const saws = [-5, 5].map(cents => { const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; o.detune.value = cents; o.connect(low); o.start(when); o.stop(end + 0.3); return o; });
+    band.live.push({ g, end: end + 0.3, stop: t => saws.forEach(o => { try { o.stop(t); } catch (e) {} }) });
+    return;
+  }
+  const sound = bandSound(part, midi), src = ctx.createBufferSource(), end = when + Math.max(0.1, secs);
+  src.buffer = sound.buf; src.playbackRate.value = sound.tune;
+  g.gain.setValueAtTime(vel, when); g.gain.setValueAtTime(vel, end); g.gain.linearRampToValueAtTime(0, end + 0.07);      // damped when the next stroke or chord comes
+  src.connect(g); src.start(when); src.stop(end + 0.08);
+  band.live.push({ g, end: end + 0.08, stop: t => { try { src.stop(t); } catch (e) {} } });
+}
+function bandHush() {            // everything sounding or about to: faded out at once (a pause, a jump in the song, the band switched off)
+  const ctx = band.ctx; if (!ctx) return;
+  band.live.forEach(n => { try { n.g.gain.cancelScheduledValues(ctx.currentTime); n.g.gain.setTargetAtTime(0, ctx.currentTime, 0.012); } catch (e) {} n.stop(ctx.currentTime + 0.08); });
+  band.live = [];
+}
+/* The highway's chords one at a time: a cell that holds two ("Dm E") shares its time between them. Each with the
+   shape the page shows for it and the capo, so the guitar view draws it and the band's guitar plays it. */
+function chordsFlat() {
+  const sv = arrangement ? view(arrangement, currentMode()) : null, capo = sv && !rh.aiOnly ? sv.capo || 0 : 0, shapes = {}, out = [];
+  if (sv && !rh.aiOnly) (sv.chords || []).forEach(c => { if (c.frets) shapes[c.name] = c.frets; });
+  rh.blocks.forEach(b => {
+    const names = b.name.split(/\s+/).filter(Boolean), share = (b.end - b.t) / (names.length || 1);
+    names.forEach((name, n) => out.push({ t: b.t + n * share, end: b.t + (n + 1) * share, name, frets: shapes[name] || guitarShape(name) || null, capo }));
+  });
+  return out;
+}
+function fretList(frets) { return typeof frets === "string" ? frets.split("").map(c => c === "x" ? -1 : parseInt(c, 10)) : frets || []; }
+/* Every note of the song for every instrument: [{t: song ms, part, midi, dur: ms, vel}], in time order. */
+function bandBuild() {
+  const ev = [], b = rh.beats, bpb = rh.bpb, OPEN = [40, 45, 50, 55, 59, 64];
+  const sv = arrangement ? view(arrangement, currentMode()) : null, slots = sv && sv.strum && sv.strum.slots && sv.strum.slots.length ? sv.strum.slots : null;
+  const per = slots && slots.length % bpb === 0 ? slots.length / bpb : 0;      // strokes written for each beat
+  rh.flat.forEach(c => {
+    const ch = parseChord(transposeChord(c.name, c.capo)); if (!ch) return;      // "N.C." and the like: silence
+    const from = c.t, to = Math.min(c.end, c.t + 12000), fr = fretList(c.frets);
+    let strings = [];
+    if (fr.length === 6) fr.forEach((n, i) => { if (n >= 0) strings.push(OPEN[i] + n + c.capo); });
+    if (strings.length < 2) {            // no shape for this name: its notes, stacked up from the bass
+      const low = 40 + mod(ch.bass - 4, 12);
+      strings = [low].concat(ch.steps.map(st => { let m = 48 + mod(ch.root + st, 12); while (m <= low) m += 12; return m; })).sort((x, y) => x - y);
+    }
+    // the beats under this chord, and what each instrument does on them
+    let lo = 0, hi = b.length; while (lo < hi) { const m = (lo + hi) >> 1; if (b[m] + rh.nudge < from - 40) lo = m + 1; else hi = m; }
+    const strokes = [{ t: from, dir: "D", vel: 1 }], strikes = [from], plucks = [from];
+    for (let i = lo; i < b.length && b[i] + rh.nudge < to - 60; i++) {
+      const bt = b[i] + rh.nudge, gap = i + 1 < b.length ? b[i + 1] - b[i] : rh.songBeatMs, k = mod(i - rh.phase, bpb);
+      const clear = t => t - from > gap * 0.45;          // the chord's own start has just been struck
+      if (per) for (let j = 0; j < per; j++) {
+        const dir = slots[k * per + j], st = bt + j * gap / per;
+        if ((dir === "D" || dir === "U") && st - from > gap / per * 0.6 && st < to - 60) strokes.push({ t: st, dir, vel: j ? 0.6 : k ? 0.8 : 1 });
+      } else if (clear(bt)) strokes.push({ t: bt, dir: "D", vel: k ? 0.75 : 1 });
+      if (k === 0 && clear(bt)) strikes.push(bt);
+      if ((k === 0 || (bpb === 4 && k === 2)) && clear(bt)) plucks.push(bt);
+    }
+    strokes.forEach((st, n) => {           // down: every string, low to high; up: the top strings, high to low
+      const top = Math.min(strings.length, 4), order = st.dir === "D" ? strings.map((m, i) => i) : strings.map((m, i) => i).slice(-top).reverse();
+      order.forEach((i, o) => {
+        let until = to;                    // a string rings until a later stroke plays it again
+        for (let later = n + 1; later < strokes.length; later++) if (strokes[later].dir === "D" || i >= strings.length - top) { until = strokes[later].t; break; }
+        ev.push({ t: st.t + o * 13, part: "guitar", midi: strings[i], dur: Math.max(90, until - st.t), vel: st.vel * (st.dir === "U" ? 0.8 : 1) * (0.78 + 0.22 * i / strings.length) });
+      });
+    });
+    const tones = ch.steps.map(st => 60 + mod(ch.root + st, 12));
+    strikes.forEach((t, n) => {
+      const dur = (n + 1 < strikes.length ? strikes[n + 1] : to) - t;
+      ev.push({ t, part: "piano", midi: 36 + mod(ch.bass, 12), dur, vel: n ? 0.75 : 0.9 });
+      tones.forEach(m => ev.push({ t, part: "piano", midi: m, dur, vel: n ? 0.55 : 0.7 }));
+    });
+    plucks.forEach((t, n) => ev.push({ t, part: "bass", midi: 28 + mod(ch.bass - 4, 12), dur: (n + 1 < plucks.length ? plucks[n + 1] : to) - t, vel: n ? 0.8 : 1 }));
+    tones.forEach(m => ev.push({ t: from, part: "strings", midi: m > 66 ? m - 12 : m, dur: to - from, vel: 0.5 }));
+  });
+  ev.sort((x, y) => x.t - y.t);
+  band.events = ev; band.next = -1;
+  bandNeeds();
+}
+function bandNeeds() {           // which notes the song calls for, the first ones first
+  const seen = {}; band.need = [];
+  band.events.forEach(e => { const key = e.part + e.midi; if (e.part !== "strings" && !seen[key]) { seen[key] = 1; band.need.push([e.part, e.midi]); } });
+  band.need.reverse();           // bandWarm takes from the end
+  bandWarm();
+}
+function bandTick(pos, playing) {
+  const ctx = band.ctx;
+  if (!band.on || !ctx || !playing) { if (band.live.length) bandHush(); band.next = -1; return; }
+  const rate = free.on ? free.rate : 1, at = performance.now(), ev = band.events;
+  const jumped = Math.abs(pos - (band.lastPos + (at - band.lastAt) * rate)) > 150;
+  band.lastPos = pos; band.lastAt = at;
+  if (band.next < 0 || jumped) {
+    bandHush();
+    let lo = 0, hi = ev.length; while (lo < hi) { const m = (lo + hi) >> 1; if (ev[m].t < pos - 30) lo = m + 1; else hi = m; }
+    band.next = lo;
+  }
+  const lag = (ctx.baseLatency || 0) + (ctx.outputLatency || 0);       // so a note is heard, not just sent, on its time
+  while (band.next < ev.length && ev[band.next].t <= pos + 220 * rate) {
+    const e = ev[band.next++], wait = (e.t - pos) / 1000 / rate - lag;
+    if (!band.vol[e.part] || wait < -0.06) continue;
+    if (band.log) band.log.push({ part: e.part, midi: e.midi, t: Math.round(e.t), wait: Math.round(wait * 1000), vel: +e.vel.toFixed(2) });
+    bandNote(e.part, e.midi, ctx.currentTime + Math.max(0, wait), e.dur / 1000 / rate, e.vel);
+  }
+  if (band.live.length > 240) band.live = band.live.filter(n => n.end > ctx.currentTime);
+}
+function drawMixer() {
+  $("rh-mixer").innerHTML = BAND_PARTS.map(p => `<label class="mx"><span>${p[1]}</span><input type="range" min="0" max="100" step="5" value="${band.vol[p[0]]}" data-mix="${p[0]}"><b>${band.vol[p[0]]}</b></label>`).join("");
+}
+drawMixer();
+$("rh-mixer").addEventListener("input", e => {
+  const part = e.target.dataset.mix; if (!part) return;
+  band.vol[part] = +e.target.value; e.target.nextElementSibling.textContent = e.target.value;
+  try { localStorage.setItem("gd-band", JSON.stringify(band.vol)); } catch (err) {}
+  bandLevels();
+  if (part === "music") laptopVolume(); else if (band.on) bandNeeds();
+});
+$("rh-band").addEventListener("click", () => {
+  band.on = !band.on;
+  if (band.on && !soundCtx()) band.on = false;
+  if (!band.on) bandHush();
+  band.next = -1; rh.key = null; renderRhythm();
+});
+/* The guitar view: the shape to hold now, large, and the next ones beside it. `i` is the chord sounding (-1: none yet). */
+function guitarView(i) {
+  const box = $("rh-guitar"), f = rh.flat || [];
+  box.classList.toggle("hidden", !f.length);
+  if (!f.length) return;
+  const from = Math.max(0, i), capo = f[from].capo;
+  box.innerHTML = f.slice(from, from + 5).map((c, n) => `<div class="gv${n === 0 && i >= 0 ? " now" : ""}"><div class="nm">${esc(c.name)}</div>${c.frets ? chordSVG(c.frets) : `<div class="none">no shape</div>`}</div>`).join("") +
+    (capo ? `<div class="gv-capo">Capo ${capo}</div>` : "");
+}
+
 function renderRhythm() {
   const card = $("rh-card"), s = state, t = s && s.track;
   rh.on = devOpen && !!t;
@@ -3122,6 +3349,8 @@ function renderRhythm() {
   $("rh-song").textContent = t.title;
   $("rh-heart").classList.toggle("on", !!(s.prefs && s.prefs.heart));
   const chordsSay = { ok: "", failed: "chords failed their check", stale: "chords changed since it was heard", none: "beat only, no chords lined up" };
+  if (grid && sync.by && sync.by.chords === "ai") chordsSay[sync.chords] = "no sheet lined up: these chords are the chord model’s own";
+  else if (grid && sync.ai && sync.ai.measured) chordsSay.ok = "chord changes timed by the chord model";
   $("rh-facts").textContent = [grid && grid.bpm_range ? `${grid.bpm_range[0]} to ${grid.bpm_range[1]} BPM heard (the tempo changes)` : grid && grid.bpm ? Math.round(grid.bpm) + " BPM heard" : tap ? Math.round(tap.bpm) + " BPM tapped" : "", grid ? chordsSay[sync.chords] || "" : "",
     grid && sync.by ? (sync.by.beats === "model" ? "beat by the trained model" : "beat the old way") + (sync.by.bars === "model" ? ", bars too" : "") : "",
     grid && sync.by && sync.by.word_lines && sync.by.word_lines[1] ? `words heard on ${sync.by.word_lines[0]} of ${sync.by.word_lines[1]} lines` : "",
@@ -3144,6 +3373,9 @@ function renderRhythm() {
   const elsewhere = serverClick && !!grid && !(s.playing && onSpeakers(t.device));
   if (!$("rh-click-msg").dataset.hold) $("rh-click-msg").textContent = elsewhere ? "only ticks when the song is on the server’s speakers" : "";
   $("rh-play-there").classList.toggle("hidden", !elsewhere);
+  $("rh-band").classList.toggle("on", band.on);
+  const mine = !!(laptop.player && laptop.sound), music = document.querySelector('#rh-mixer [data-mix="music"]');
+  if (music) { music.disabled = !mine; music.parentNode.classList.toggle("off", !mine); music.parentNode.title = mine ? "" : "Only when this window is the one playing the music. Otherwise set it in Spotify or on the speakers."; }
 
   const mode = currentMode(), p = s.prefs || {};
   const own = lineupPref("sync_offset_ms") != null;
@@ -3163,11 +3395,21 @@ function renderRhythm() {
   rh.i = -2; rh.alive = null; rh.slot = -2; rh.line = -2; rh.chord = undefined; clickHere.next = -1;
   rh.blocks = [];
   const sv = arrangement ? view(arrangement, mode) : null;
-  if (grid && sv) (sync.timeline || []).forEach(e => {
-    const name = e[sv.idx] || e[1], last = rh.blocks[rh.blocks.length - 1];
+  rh.aiOnly = !!(grid && sync.by && sync.by.chords === "ai");      // no sheet lined up: the chord model's chords, at real pitch
+  if (grid && (sv || rh.aiOnly)) (sync.timeline || []).forEach(e => {
+    const name = e[sv ? sv.idx : 3] || e[1], last = rh.blocks[rh.blocks.length - 1];
     if (name && !(last && last.name === name)) rh.blocks.push({ t: e[0] + rh.nudge, name });
   });
   rh.blocks.forEach((b, i) => b.end = i + 1 < rh.blocks.length ? rh.blocks[i + 1].t : b.t + 8000);
+  rh.flat = chordsFlat(); rh.flatAt = -2; guitarView(-1);
+  $("rh-band-row").classList.toggle("hidden", !rh.flat.length);
+  const ai = grid && sync.ai && sync.ai.chords && sync.ai.chords.length ? sync.ai : null;      // what the chord model heard in the sound
+  rh.ai = ai ? ai.chords : []; rh.aiAt = -2;
+  $("rh-ai-row").classList.toggle("hidden", !ai);
+  if (ai) $("rh-ai-msg").textContent = [ai.of ? `${ai.measured} of the ${ai.of} chords over the words are on the times the chord model heard them` : "",
+    ai.agree != null ? `it hears the sheet’s chord ${Math.round(ai.agree * 100)}% of the time` : "",
+    ai.shift ? `the sheet looks ${Math.abs(ai.shift)} semitone${Math.abs(ai.shift) === 1 ? "" : "s"} too ${ai.shift > 0 ? "low" : "high"}` : ""].filter(Boolean).join(" · ");
+  if (band.on) bandBuild(); else { band.events = []; band.next = -1; }
   $("rh-chord-box").classList.toggle("hidden", !rh.blocks.length);
   $("rh-highway").classList.toggle("hidden", !rh.blocks.length);
   rh.hwW = 0;        // drawn at the next frame, when the card's width is known (rhHighway)
@@ -3242,6 +3484,20 @@ function liveRhythm(pos, playing) {
     $("rh-chord").textContent = nowC || "–";
     $("rh-next").textContent = nextC ? "next " + nextC : "";
   }
+  // the guitar view: the shape sounding now and the next ones
+  const f = rh.flat || [];
+  if (f.length) {
+    let g = rh.flatAt >= -1 && rh.flatAt < f.length ? rh.flatAt : -1;
+    if (g >= 0 && f[g].t > pos) g = -1;
+    while (g + 1 < f.length && f[g + 1].t <= pos) g++;
+    if (g !== rh.flatAt) { rh.flatAt = g; guitarView(g); }
+  }
+  // what the chord model hears at this spot
+  if (rh.ai.length) {
+    let a = -1; for (let n = 0; n < rh.ai.length && rh.ai[n][0] + rh.nudge <= pos; n++) a = n;
+    if (a !== rh.aiAt) { rh.aiAt = a; $("rh-ai-chord").textContent = a >= 0 && rh.ai[a][1] ? rh.ai[a][1] : "–"; }
+  }
+  bandTick(pos, playing);
   // the beat
   const b = rh.beats;
   if (!b.length) { rh.lastPos = pos; rh.lastAt = at; return; }
@@ -3279,11 +3535,12 @@ function liveRhythm(pos, playing) {
   }
   // the click out loud on this device: ticks are handed to the sound system a fifth of a second ahead
   if (clickHere.on && clickHere.ctx && playing) {
-    const ctx = clickHere.ctx, jumped = Math.abs(pos - (rh.lastPos + (at - rh.lastAt))) > 120;
+    const speed = free.on ? free.rate : 1;       // at a practice tempo a beat is that much further off in real time
+    const ctx = clickHere.ctx, jumped = Math.abs(pos - (rh.lastPos + (at - rh.lastAt) * speed)) > 120;
     if (clickHere.next < 0 || jumped) { clickHere.next = 0; while (clickHere.next < b.length && b[clickHere.next] < bp + 15) clickHere.next++; }
     const lag = (ctx.baseLatency || 0) + (ctx.outputLatency || 0);       // so the tick is heard, not just sent, on the beat
-    while (clickHere.next < b.length && b[clickHere.next] <= bp + 200) {
-      const wait = (b[clickHere.next] - bp) / 1000 - lag;
+    while (clickHere.next < b.length && b[clickHere.next] <= bp + 200 * speed) {
+      const wait = (b[clickHere.next] - bp) / 1000 / speed - lag;
       if (wait > -0.03) tickSound(ctx, ctx.currentTime + Math.max(0, wait), mod(clickHere.next - rh.phase, rh.bpb) === 0);
       clickHere.next++;
     }
@@ -3296,16 +3553,12 @@ function tickSound(ctx, when, strong) {
   level.gain.setValueAtTime(0.0001, when);
   level.gain.exponentialRampToValueAtTime(strong ? 0.7 : 0.45, when + 0.002);
   level.gain.exponentialRampToValueAtTime(0.0001, when + 0.045);
-  tone.connect(level); level.connect(ctx.destination);
+  tone.connect(level); level.connect(band.bus.click || ctx.destination);
   tone.start(when); tone.stop(when + 0.06);
 }
 $("rh-click-here").addEventListener("click", () => {
   clickHere.on = !clickHere.on;
-  if (clickHere.on) {            // phones only let sound start from inside a tap, so the audio engine is made right here
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!clickHere.ctx && Ctx) { try { clickHere.ctx = new Ctx({ latencyHint: "interactive" }); } catch (e) { clickHere.ctx = new Ctx(); } }
-    if (clickHere.ctx) clickHere.ctx.resume(); else clickHere.on = false;
-  }
+  if (clickHere.on && !soundCtx()) clickHere.on = false;      // phones only let sound start from inside a tap, so the audio engine is made right here
   clickHere.next = -1; renderRhythm();
 });
 $("rh-click-server").addEventListener("click", async () => {
