@@ -788,7 +788,7 @@
       <span class="dev-msg">the line is on its real time; the word within it is an estimate</span>
     </div>
     <div class="rh-row hidden" id="scr-speakers"><span class="rh-k">Plays on</span>
-      <button class="pill" type="button" data-speakers="away">Living room speakers</button><button class="pill" type="button" data-speakers="here">The Mac mini itself</button>
+      <button class="pill" type="button" data-speakers="away">Living room speakers</button><button class="pill" type="button" data-speakers="here">The Mac mini itself</button><button class="pill" id="scr-macbook" type="button">My MacBook</button>
       <span class="dev-msg" id="scr-speakers-msg">pressing one moves the song there (from its start). The Mac mini itself is the exact one for timing.</span>
     </div>
     <div class="rh-row"><span class="rh-k">Rhythm</span>
@@ -1381,7 +1381,7 @@
 
 </script>
 <script>
-const PAGE = "6ea50cd094";
+const PAGE = "ace895d289";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2846,6 +2846,13 @@ document.querySelectorAll("#scr-speakers [data-speakers]").forEach(b => b.addEve
     return post("/api/dev/play", { id }).then(r => { say.textContent = r.ok ? `Playing on ${where}.` : "Couldn’t start it there: " + r.error; pollDev(); });
   }).catch(() => { say.textContent = "Couldn’t reach the server."; });
 }));
+$("scr-macbook").addEventListener("click", () => {      // Spotify's own app on the MacBook: the song moves there, from its start
+  const say = $("scr-speakers-msg"), id = state && state.track ? state.track.id : null;
+  if (!id) { say.textContent = "Play a song first: this moves it to the MacBook."; return; }
+  say.textContent = "Starting this song on the MacBook…";
+  post("/api/dev/play", { id, on: "macbook" }).then(r => { say.textContent = r.ok ? `Playing on ${r.on}.` : "Couldn’t start it there: " + r.error; })
+    .catch(() => { say.textContent = "Couldn’t reach the server."; });
+});
 $("scr-rhythm").addEventListener("click", () => setSetting("viewer_rhythm", !$("scr-rhythm").classList.contains("on"), $("scr-rhythm")));
 $("scr-words").addEventListener("click", () => setSetting("viewer_words", !$("scr-words").classList.contains("on"), $("scr-words")));
 $("scr-sound").addEventListener("click", () => setSetting("laptop_sound", !$("scr-sound").classList.contains("on"), $("scr-sound")));
@@ -3584,7 +3591,10 @@ async function sendFeedback(kind, note, extra, quiet, forId) {
   const t = state.track, raw = Math.round(songPos()), k = rh.i >= 0 ? mod(rh.i - rh.phase, rh.bpb) : null;
   const detail = Object.assign({ pos_ms: raw, playing: !!state.playing, device: t.device || "", clock: state.clock || "spotify", mode: currentMode(),
     bar: rh.i >= 0 ? Math.floor((rh.i - rh.phase) / rh.bpb) + 1 : null, beat: k == null ? null : k + 1, chord: rh.nowChord,
-    line: rh.lineText.slice(0, 120), click_here: clickHere.on, click_server: serverClick }, extra || {});
+    line: rh.lineText.slice(0, 120), click_here: clickHere.on, click_server: serverClick,
+    // where the sound came from, since each route keeps time differently: the Spotify device, and whether this window itself was the player
+    heard_on: onSpeakers(t.device) ? (t.device === SPEAKERS_HERE ? "the Mac mini's own speakers" : "the living room speakers (loafserver)") : t.device || "unknown",
+    own_player: ownClockOn(forId || t.id) }, extra || {});
   try {
     const r = await post("/api/dev/feedback", { id: forId || t.id, kind, note: note || "", detail });
     if (r.ok && devData) { devData.notes = devData.notes || {}; devData.notes[forId || t.id] = r.count; }
