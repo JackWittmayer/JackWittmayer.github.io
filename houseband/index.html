@@ -1387,7 +1387,7 @@
 
 </script>
 <script>
-const PAGE = "442eabb097";
+const PAGE = "1b31518cf6";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2348,8 +2348,13 @@ function lineWords(cur) {          // the line being sung has changed: find its 
   if (!viewerWords() || !rhythmHeard() || !l || l.k !== "l" || !(l.x || "").trim() || lineTimes[cur] == null) return;
   let next = lineTimes[cur] + 5000;
   for (let i = cur + 1; i < lineTimes.length; i++) if (lineTimes[i] != null && lineTimes[i] > lineTimes[cur]) { next = lineTimes[i]; break; }
-  const heard = lyrics.sync && lyrics.sync.bpm;
-  live.wordAt = heardWords(l, lineTimes[cur]) || wordTimes(l.x, lineTimes[cur], next - lineTimes[cur], heard ? 60000 / heard : 0);
+  const sy = lyrics.sync, heard = sy && sy.bpm;
+  let beatHere = heard ? 60000 / heard : 0;
+  if (sy && sy.bpm_range && sy.beats) {      // a song of several tempos: the beat's length where this line is
+    const b = sy.beats; let k = 0; while (k < b.length - 1 && b[k] < lineTimes[cur]) k++;
+    const lo = Math.max(0, k - 4), hi = Math.min(b.length - 1, k + 4); if (hi > lo) beatHere = (b[hi] - b[lo]) / (hi - lo);
+  }
+  live.wordAt = heardWords(l, lineTimes[cur]) || wordTimes(l.x, lineTimes[cur], next - lineTimes[cur], beatHere);
   live.wordEls = Array.from(lineEls[cur].querySelectorAll(".w"));
 }
 function liveWords(pos) {          // light the words sung so far (a handful of class changes a second: fine on the TV)
@@ -3057,8 +3062,16 @@ if (location.hash === "#amp" && !isTV) setTimeout(() => { setTab("dev"); if (!am
    say what is off: move the beat or the lyrics by ear, tap along, one-tap verdicts and notes. */
 const SPEAKERS = "House Band speakers", SPEAKERS_HERE = "House Band Mac mini";      // loafserver's, and the Mac mini's own
 const onSpeakers = device => device === SPEAKERS || device === SPEAKERS_HERE;
-const rh = { on: false, key: null, beats: [], blocks: [], wordAt: [], wordEls: [], word: -2, bpb: 4, phase: 0, nudge: 0, beatMs: 500, slots: 0, dotEls: [], slotEls: [],
+const rh = { on: false, key: null, beats: [], blocks: [], wordAt: [], wordEls: [], word: -2, bpb: 4, phase: 0, nudge: 0, songBeatMs: 500, changes: false, slots: 0, dotEls: [], slotEls: [],
              i: -2, alive: null, slot: -2, line: -2, bar: "", due: "", chord: undefined, nowChord: null, lineText: "", lastPos: 0, lastAt: 0 };
+/* The beat's length. A song that changes tempo (Come On Eileen) has no one length: it is read off the heard beats
+   around where the song is (four beats either side). */
+Object.defineProperty(rh, "beatMs", { get() {
+  const b = rh.beats, i = rh.i;
+  if (!rh.changes || !b.length || i == null || i < 0) return rh.songBeatMs || 500;
+  const lo = Math.max(0, Math.min(b.length - 1, i - 4)), hi = Math.max(0, Math.min(b.length - 1, i + 4));
+  return hi > lo ? (b[hi] - b[lo]) / (hi - lo) : rh.songBeatMs || 500;
+} });
 const clickHere = { on: false, ctx: null, next: -1 };
 let serverClick = false, clickTouched = -1e9;
 const mod = (a, n) => ((a % n) + n) % n;
@@ -3084,7 +3097,7 @@ function renderRhythm() {
   $("rh-song").textContent = t.title;
   $("rh-heart").classList.toggle("on", !!(s.prefs && s.prefs.heart));
   const chordsSay = { ok: "", failed: "chords failed their check", stale: "chords changed since it was heard", none: "beat only, no chords lined up" };
-  $("rh-facts").textContent = [grid && grid.bpm ? Math.round(grid.bpm) + " BPM heard" : tap ? Math.round(tap.bpm) + " BPM tapped" : "", grid ? chordsSay[sync.chords] || "" : "",
+  $("rh-facts").textContent = [grid && grid.bpm_range ? `${grid.bpm_range[0]} to ${grid.bpm_range[1]} BPM heard (the tempo changes)` : grid && grid.bpm ? Math.round(grid.bpm) + " BPM heard" : tap ? Math.round(tap.bpm) + " BPM tapped" : "", grid ? chordsSay[sync.chords] || "" : "",
     grid && sync.by ? (sync.by.beats === "model" ? "beat by the trained model" : "beat the old way") + (sync.by.bars === "model" ? ", bars too" : "") : "",
     grid && sync.by && sync.by.word_lines && sync.by.word_lines[1] ? `words heard on ${sync.by.word_lines[0]} of ${sync.by.word_lines[1]} lines` : "",
     !s.playing ? "paused" : s.clock !== "player" ? "Spotify’s clock (rough)" : s.lock === "locked" ? "locked to the sound" :
@@ -3120,7 +3133,8 @@ function renderRhythm() {
   rh.bpb = grid ? grid.bpb || 4 : (arrangement && arrangement.timing && arrangement.timing.beats_per_bar) || 4;
   rh.phase = grid ? mod((grid.phase || 0) + barShift(), rh.bpb) : tap ? mod(Math.round((tap.zero - tap.beats[0]) / tap.period) - tap.back + tap.bar, rh.bpb) : 0;
   rh.nudge = grid ? syncOffset() : 0;
-  rh.beatMs = grid && grid.bpm ? 60000 / grid.bpm : tap ? tap.period : 500;
+  rh.songBeatMs = grid && grid.bpm ? 60000 / grid.bpm : tap ? tap.period : 500;
+  rh.changes = !!(grid && grid.bpm_range);      // a song of several tempos: the beat length is the one where the song is
   rh.i = -2; rh.alive = null; rh.slot = -2; rh.line = -2; rh.chord = undefined; clickHere.next = -1;
   rh.blocks = [];
   const sv = arrangement ? view(arrangement, mode) : null;
