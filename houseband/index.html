@@ -1364,7 +1364,7 @@
 
 </script>
 <script>
-const PAGE = "d8a7881620";
+const PAGE = "2799a95624";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1535,6 +1535,7 @@ function drawStrum(box, strum) {      // one bar of the strum pattern; returns h
     `<div class="slot ${d === "-" ? "rest" : ""}">${arrow(d)}<div class="count">${esc(counts[i] == null ? "" : counts[i])}</div></div>`).join("");
   return slots.length;
 }
+const exactName = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");      // "Verse 3" stays apart from "Verse"
 const normName = s => String(s || "").toLowerCase().replace(/[^a-z]/g, "").replace(/^guitarsolo$/, "solo").replace(/^middle$/, "bridge");
 
 /* ---------- a friend's own view (they scanned the QR): their instrument, their level, their key ----------
@@ -1587,21 +1588,43 @@ function view(a, mode) {
    lines: each part of the song once (its first time through), one row per sung line, repeated rows counted.
    Null when the lyrics carry no sheet: the arrangement's own map is shown then. `mapMismatch` is the check
    (tools/ui/smoke.py runs it on real songs). */
+function sheetParts(idx) {
+  /* Every time a part comes round in the lyrics, with its rows of chords: [{raw: "Verse 3", name: "Verse", rows, at: [line numbers]}] */
+  const L = lyrics, runs = []; let cur = null, run = null;
+  L.lines.forEach((l, i) => {
+    if (l.s && l.s !== cur) {
+      cur = l.s;
+      runs.push(run = { raw: String(l.s), name: String(l.s).replace(/\s*\d+\s*$/, "").trim() || String(l.s), rows: [], at: [] });      // "Verse 2" plays like "Verse"
+    }
+    if (!run) return;
+    run.at.push(i);
+    if ((l.k !== "l" && l.k !== "c") || !l.ch || !l.ch.length) return;
+    const chords = [].concat.apply([], l.ch.map(c => String(c[idx] || c[1]).split(" "))).filter(Boolean);
+    const last = run.rows[run.rows.length - 1];
+    if (last && last.c.join(" ") === chords.join(" ")) last.n += l.n || 1; else run.rows.push({ c: chords, n: l.n || 1 });
+  });
+  return runs.filter(r => r.rows.length);
+}
+/* The map: each part once. A part that comes round again with other chords (a third verse that goes somewhere new,
+   an interlude played backwards: Kryptonite, the owner 2026-12-06) is a part of its own, under its own name. */
 function sheetMap(idx) {
   const L = lyrics;
   if (!L || !L.chords_from || !L.lines) return null;
-  const order = [], seen = {}; let cur = null, open = null;
-  L.lines.forEach(l => {
-    if (l.s) {
-      const name = String(l.s).replace(/\s*\d+\s*$/, "").trim() || l.s;      // "Verse 2" plays like "Verse"
-      if (name !== cur) { cur = name; open = seen[name] ? null : (seen[name] = { name: name, rows: [] }); if (open) order.push(open); }
-    }
-    if (!open || (l.k !== "l" && l.k !== "c") || !l.ch || !l.ch.length) return;
-    const chords = [].concat.apply([], l.ch.map(c => String(c[idx] || c[1]).split(" "))).filter(Boolean);
-    const last = open.rows[open.rows.length - 1];
-    if (last && last.c.join(" ") === chords.join(" ")) last.n += l.n || 1; else open.rows.push({ c: chords, n: l.n || 1 });
+  const parts = [], names = {};
+  const shape = rows => rows.map(r => r.c.join(" ")).join("|");
+  const once = rows => {      // a part sung twice running (two choruses back to back) is that part, twice: keep one time through
+    for (let k = 1; k <= rows.length / 2; k++)
+      if (rows.length % k === 0 && rows.every((r, i) => r.c.join(" ") === rows[i % k].c.join(" "))) return rows.slice(0, k);
+    return rows;
+  };
+  sheetParts(idx).forEach(run => {
+    run.rows = once(run.rows);
+    if (parts.some(p => p.base === run.name && shape(p.rows) === shape(run.rows))) return;      // the same part again
+    let name = parts.some(p => p.base === run.name) ? run.raw : run.name;
+    for (let n = 2; names[name]; n++) name = run.name + " (" + n + ")";
+    names[name] = 1;
+    parts.push({ name: name, base: run.name, rows: run.rows });
   });
-  const parts = order.filter(part => part.rows.length);
   if (!parts.length) return null;
   return parts.map(part => ({ name: part.name, note: "", rows: part.rows,
     progression: [].concat.apply([], part.rows.map((r, i) => (i ? ["|"] : []).concat(r.c))) }));
@@ -1610,21 +1633,25 @@ function sheetMap(idx) {
 function mapMismatch() {
   const L = lyrics, off = [];
   if (!L || !L.chords_from || !lineEls.length) return off;
-  const inMap = {}, inLyrics = {}, seen = {}; let cur = null, first = false;      // each part's first time through, as the map shows it
+  // Every time a part comes round, the chords over its lines must be, in order, the chords of one part of that name
+  // in the map (repeats of a row aside). Until 2026-12-06 only each part's first time was looked at, and only which
+  // chords, not their order: Kryptonite's third verse (Am F G Am Dm E) sat under a map that said Verse: Am F G.
+  const inMap = {};
   document.querySelectorAll("#sections .section").forEach(sec => {
-    const name = sec.querySelector(".section-name").textContent; inMap[name] = {};
-    sec.querySelectorAll(".prog .c").forEach(c => { inMap[name][c.textContent] = 1; });
+    const name = sec.querySelector(".section-name").textContent, base = name.replace(/\s*(\d+|\(\d+\))\s*$/, "").trim() || name;
+    (inMap[base] = inMap[base] || []).push({ name: name, chords: Array.from(sec.querySelectorAll(".prog .c")).map(c => c.textContent) });
   });
-  L.lines.forEach((l, i) => {
-    if (l.s) { const name = String(l.s).replace(/\s*\d+\s*$/, "").trim() || l.s; if (name !== cur) { cur = name; first = !seen[name]; seen[name] = 1; } }
-    if (!cur || !first || l.k === "g") return;
-    inLyrics[cur] = inLyrics[cur] || {};
-    lineEls[i].querySelectorAll(".c").forEach(c => c.textContent.split(" ").forEach(n => { if (n) inLyrics[cur][n] = 1; }));
-  });
-  Object.keys(inLyrics).forEach(name => {
-    if (!inMap[name]) { if (Object.keys(inLyrics[name]).length) off.push(name + ": not in the song map"); return; }
-    Object.keys(inLyrics[name]).forEach(n => { if (!inMap[name][n]) off.push(name + ": " + n + " is over the lyrics but not in the map"); });
-    Object.keys(inMap[name]).forEach(n => { if (!inLyrics[name][n]) off.push(name + ": " + n + " is in the map but not over the lyrics"); });
+  sheetParts(1).forEach(run => {
+    const over = [];      // what is drawn over this pass's lines, row by row, a repeated row once
+    let lastRow = null;
+    run.at.forEach(i => { if (!lineEls[i]) return; const row = Array.from(lineEls[i].querySelectorAll(".c")).map(c => c.textContent).join(" ").split(" ").filter(Boolean);
+      if (!row.length || L.lines[i].k === "g") return; if (row.join(" ") !== lastRow) { over.push(row); lastRow = row.join(" "); } });
+    if (!over.length) return;
+    const want = [].concat.apply([], over).join(" "), found = inMap[run.name] || [];
+    if (!found.length) return off.push(run.raw + ": not in the song map");
+    const times = (whole, unit) => unit && whole.length % unit.length === 0 && whole === new Array(whole.length / unit.length + 1).join(unit);
+    if (!found.some(part => times(want + " ", part.chords.join(" ") + " ")))      // the part's chords, once or several times over
+      off.push(run.raw + ": over the lyrics " + want + ", in the map " + found.map(part => part.name + " = " + part.chords.join(" ")).join(" / "));
   });
   return off;
 }
@@ -1725,7 +1752,7 @@ function renderSheet(a, mode) {
   $("others").innerHTML = mine ? otherInstrumentsHTML(list, 0, on) : otherInstrumentsHTML(v.chords, v.capo, on);
   document.querySelectorAll("#inst button").forEach(b => b.classList.toggle("on", !!on[b.dataset.inst]));
 
-  $("sections").innerHTML = v.sections.map((s, i) => `<div class="section" data-n="${esc(normName(s.name))}">` +
+  $("sections").innerHTML = v.sections.map((s, i) => `<div class="section" data-n="${esc(normName(s.name))}" data-x="${esc(exactName(s.name))}">` +
     `<div class="section-head"><span class="section-name">${esc(s.name)}</span>` +
     (s.note ? `<span class="section-note">${esc(s.note)}</span>` : "") + `</div>` +
     `<div class="prog">${progHTML(s, name)}</div></div>`).join("");
@@ -2269,9 +2296,12 @@ function liveSection(pos) {
   for (let i = cur + 1; i < timeline.length; i++) if (normName(timeline[i].name) !== name) { next = timeline[i]; break; }
   const nextName = next ? normName(next.name) : null;
   let found = false, foundNext = false;
+  // a part with a map entry of its very own ("Verse 3", when its chords differ from the verse's) lights that entry
+  const own = t => t && Array.from($("sections").children).some(el => el.dataset.x === exactName(t.name) && el.dataset.x !== el.dataset.n) ? exactName(t.name) : null;
+  const ownNow = cur >= 0 ? own(timeline[cur]) : null, ownNext = own(next);
   Array.from($("sections").children).forEach(el => {
-    const on = !found && !!name && el.dataset.n === name; if (on) found = true;
-    const up = !foundNext && !!nextName && el.dataset.n === nextName; if (up) foundNext = true;
+    const on = !found && !!name && (ownNow ? el.dataset.x === ownNow : el.dataset.n === name); if (on) found = true;
+    const up = !foundNext && !!nextName && (ownNext ? el.dataset.x === ownNext : el.dataset.n === nextName); if (up) foundNext = true;
     el.classList.toggle("live", on); el.classList.toggle("upnext", up);
   });
   if (isTV) {
