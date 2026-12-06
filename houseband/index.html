@@ -1242,7 +1242,21 @@
     on("cloud-out", () => signOut());
   }
   // ---------- home: who is signed in, this screen's settings, signing out (hosts) ----------
+  // The owner's account also gets a way to the Developer dashboard at home. The store decides who that is (the
+  // hb-dev function hands the link to an owner's account alone); this page only asks, once per visit.
+  let devLink = null, devAsked = false;
+  async function askDev() {
+    if (devAsked || !store.get("account", null)) return;
+    devAsked = true;
+    try {
+      const r = await fetch(site.supabase + "/functions/v1/hb-dev", { method: "POST",
+        headers: { apikey: site.anon, Authorization: "Bearer " + await accountToken(), "Content-Type": "application/json" }, body: "{}" });
+      const got = await r.json().catch(() => ({}));
+      if (r.ok && /^https:\/\//.test(got.link || "")) { devLink = got.link; if (document.getElementById("cloud-home")) home(); }
+    } catch (e) { devAsked = false; }
+  }
   function home() {
+    askDev();
     let box = document.getElementById("cloud-home");
     if (!box) { box = document.createElement("div"); box.id = "cloud-home"; box.className = "cloud-sheet"; document.body.appendChild(box); }
     const email = store.get("email", ""), hasAccount = !!store.get("account", null), spotifyIn = !!store.get("spotify", null);
@@ -1254,6 +1268,7 @@
       row("This screen", pick("home-tv", "TV", cloudApi.tv) + pick("home-phone", "Phone", !cloudApi.tv)) +
       row("Song sound here", pick("home-sound-on", "On", !!store.get("sound", false)) + pick("home-sound-off", "Off", !store.get("sound", false))) +
       row("Spotify", spotifyIn ? `<button class="pill" id="home-spotify-out" type="button">Disconnect</button>` : `<button class="pill" id="home-spotify-in" type="button">Connect</button>`) +
+      (devLink ? row("Developer", `<button class="pill" id="home-dev" type="button">Open dashboard</button>`) : "") +
       (guestBox ? `<div class="qr">${guestBox}</div><p class="small">Friends scan this to follow along.</p>` : "") +
       `<button class="secondary" id="home-back" type="button">Back to the jam</button>
       <p class="small"><a href="#" id="home-out">${hasAccount ? "Sign out" : "Forget this device"}</a> · <a href="privacy.html">Privacy</a></p></div>`;
@@ -1265,6 +1280,7 @@
     on("home-sound-on", () => { store.set("sound", true); home(); }); on("home-sound-off", () => { store.set("sound", false); home(); });
     on("home-spotify-out", () => { store.set("spotify", null); location.replace(location.pathname + location.search); });
     on("home-spotify-in", () => signIn());
+    on("home-dev", () => { location.href = devLink; });
     on("home-back", () => box.remove());
     on("home-out", () => signOut());
   }
@@ -1348,7 +1364,7 @@
 
 </script>
 <script>
-const PAGE = "49cce42b0f";
+const PAGE = "d8a7881620";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
