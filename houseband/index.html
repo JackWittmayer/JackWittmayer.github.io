@@ -126,6 +126,9 @@
   .amp-part.live { border-color: var(--live); color: var(--text); }
   .amp-flow { flex: 1 1 14em; min-width: 0; }
   a.pill { text-decoration: none; display: inline-block; }
+  .site-person { display: flex; align-items: center; margin: 6px 0; }
+  .site-person .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .site-person .why { margin: 0 10px; }
   .rh-head { display: flex; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
   .rh-head .label { margin: 0 10px 0 0; }
   .rh-song { font-weight: 750; margin-right: 10px; overflow-wrap: anywhere; }
@@ -773,7 +776,14 @@
   </div>
   <div class="card hidden" id="site-card">
     <div class="label">Website version (parties)</div>
-    <div class="why" style="margin-top:0">House Band without this house: open this link once on the laptop or phone you will host from, sign in to Spotify there, and plug the laptop into a TV. Friends scan the code on that screen. Keep the link to yourself: it makes a device the host.</div>
+    <div class="why" style="margin-top:0">House Band without this house: on any laptop, open <b>jackwittmayer.com/houseband</b>, sign in, then sign in to Spotify, and plug the laptop into a TV. Friends scan the code on that screen (no sign-in for them).</div>
+    <div class="label" style="margin-top:14px">Who may host</div>
+    <div class="why" style="margin-top:0">Anyone can sign up there; nobody can host until you approve them here.</div>
+    <div id="site-people"></div>
+    <div class="rh-note"><input id="site-email" type="text" placeholder="Approve an email ahead of time"><button class="pill" id="site-add" type="button">Approve</button></div>
+    <div class="why" id="site-people-say"></div>
+    <div class="label" style="margin-top:14px">Your own host link</div>
+    <div class="why" style="margin-top:0">Makes a device the host with no sign-in. Keep it to yourself.</div>
     <div class="rh-note"><input id="site-link" type="text" readonly><button class="pill" id="site-copy" type="button">Copy</button></div>
     <div class="why" id="site-say"></div>
   </div>
@@ -945,8 +955,12 @@
    stands in for it. tools/site.py puts it, and the settings in window.HOUSE_BAND_SITE, ahead of the page's own script.
 
    Two kinds of visitor:
-     host   the owner's own browser (it holds the host key, from the link in loafserver's Developer tab). It signs in
-            to Spotify, asks Spotify what is playing, fetches that song from the cloud store, and says what is playing
+     host   someone with an account the owner approved. They sign in here (Supabase Auth: Google), the store's
+            hb-signin function checks the approval and hands back a host key (a room of their own), and then they
+            sign in to their own Spotify. Anyone may make an account; until the owner approves it (loafserver's
+            Developer tab → Website version) it only sees "waiting". The owner's own link from the Developer tab
+            (#host=…) still works with no account and is the room called "home".
+            The host's browser asks Spotify what is playing, fetches that song from the cloud store, and says what is playing
             to the store every few seconds so that friends can follow. On a wide screen it is the TV screen, and
             holds a Spotify player of its own ("House Band laptop": silent unless Sound is on).
      guest  a friend who scanned the QR code on the host's screen. No Spotify: it follows what the host says.
@@ -967,6 +981,9 @@
   const hash = new URLSearchParams(location.hash.slice(1)), query = new URLSearchParams(location.search);
   if (hash.get("host")) store.set("host", hash.get("host"));
   if (hash.get("g")) store.set("guest", hash.get("g"));
+  if (hash.get("access_token") && hash.get("refresh_token"))      // back from the account sign-in (Google, through the store)
+    store.set("account", { access: hash.get("access_token"), refresh: hash.get("refresh_token"), until: Date.now() + ((+hash.get("expires_in") || 3600) - 60) * 1000 });
+  const accountError = hash.get("error_description") || "";
   const cameAsGuest = !!hash.get("g");
   if (location.hash) history.replaceState(null, "", location.pathname + location.search);   // keys don't stay in the address bar
   const hostKey = cameAsGuest ? null : store.get("host", null);
@@ -1095,7 +1112,8 @@
         const box = document.getElementById("cloud-qr"); if (box) box.innerHTML = guestBox;
       }
       storeError = "";
-    } catch (e) { storeError = e.status === 401 || e.status === 403 ? "The host key isn’t right: open the link from loafserver’s Developer tab again." : "Can’t reach the song store"; }
+    } catch (e) { if ((e.status === 401 || e.status === 403) && store.get("account", null)) { store.set("host", null); location.replace(location.pathname); return; }   // approval taken away: back to the front door
+      storeError = e.status === 401 || e.status === 403 ? "This screen’s host key no longer works: open your host link again." : "Can’t reach the song store"; }
   }
   async function guestLook() {
     try {
@@ -1151,19 +1169,66 @@
   }
 
   // ---------- the front door: who are you, and signing in ----------
+  // An account (made with Google, kept by the store) is what lets a browser host; the owner approves each one.
+  let account = { state: store.get("account", null) ? "checking" : "none", email: "", error: accountError };
+  function accountSignIn(provider) {
+    location.href = site.supabase + "/auth/v1/authorize?" + new URLSearchParams({ provider, redirect_to: here });
+  }
+  async function accountToken() {
+    const kept = store.get("account", null);
+    if (!kept) throw new Error("no account");
+    if (kept.until > Date.now()) return kept.access;
+    const r = await fetch(site.supabase + "/auth/v1/token?grant_type=refresh_token", { method: "POST",
+      headers: { apikey: site.anon, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: kept.refresh }) });
+    if (!r.ok) { if (r.status === 400 || r.status === 401) store.set("account", null); throw new Error("signed out"); }
+    const t = await r.json();
+    store.set("account", { access: t.access_token, refresh: t.refresh_token, until: Date.now() + ((t.expires_in || 3600) - 60) * 1000 });
+    return t.access_token;
+  }
+  async function checkAccount() {      // is this account approved? If so the store hands this browser its host key
+    account.state = "checking"; gate();
+    try {
+      const r = await fetch(site.supabase + "/functions/v1/hb-signin", { method: "POST",
+        headers: { apikey: site.anon, Authorization: "Bearer " + await accountToken(), "Content-Type": "application/json" }, body: "{}" });
+      const got = await r.json().catch(() => ({}));
+      if (r.ok && got.approved && got.host_key) { store.set("host", got.host_key); store.set("guest", null); location.replace(location.pathname + location.search); return; }
+      if (r.ok) { account.state = "waiting"; account.email = got.email || ""; }
+      else if (r.status === 401) { store.set("account", null); account.state = "none"; account.error = "Please sign in again."; }
+      else { account.state = "trouble"; }
+    } catch (e) { account.state = store.get("account", null) ? "trouble" : "none"; }
+    gate();
+  }
+  function signOut() { ["account", "host", "spotify", "pkce"].forEach(name => store.set(name, null)); location.replace(location.pathname); }
+  const clean = text => String(text || "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
   function gate() {
     const signedIn = !!store.get("spotify", null);
     if (role === "guest" || (role === "host" && signedIn)) { const old = document.getElementById("cloud-gate"); if (old) old.remove(); return; }
     let box = document.getElementById("cloud-gate");
     if (!box) { box = document.createElement("div"); box.id = "cloud-gate"; document.body.appendChild(box); }
-    box.innerHTML = `<div class="box"><div class="mark">House <b>Band</b></div>` + (role === "host" ?
-      `<button class="secondary" id="cloud-sign" type="button">Sign in with Spotify</button>
-       <p>Then play any song on Spotify: this screen shows what to play.</p>` :
-      `<p>A jam screen that follows Spotify: chords and lyrics for whatever is playing.</p>
-       <p><b>Joining a jam?</b> Scan the code on its screen.</p>
-       <p class="small">Hosting? Open your host link (House Band’s Developer tab at home).</p>`) + `</div>`;
-    const sign = document.getElementById("cloud-sign");
-    if (sign) sign.addEventListener("click", () => { sign.disabled = true; signIn(); });
+    const out = `<p class="small"><a href="#" id="cloud-out">Sign out</a></p>`;
+    box.innerHTML = `<div class="box"><div class="mark">House <b>Band</b></div>` + (
+      role === "host" ?
+        `<button class="secondary" id="cloud-sign" type="button">Sign in with Spotify</button>
+         <p>Then play any song on Spotify: this screen shows what to play.</p>` + (store.get("account", null) ? out : "") :
+      account.state === "checking" ? `<p>Checking your account…</p>` :
+      account.state === "waiting" ?
+        `<p><b>You’re signed up${account.email ? " as " + clean(account.email) : ""}.</b></p>
+         <p>House Band’s owner has to approve you before you can host. Ask them, then check again.</p>
+         <button class="secondary" id="cloud-again" type="button">Check again</button>` + out :
+      account.state === "trouble" ?
+        `<p>Can’t reach House Band’s store right now.</p><button class="secondary" id="cloud-again" type="button">Try again</button>` + out :
+        `<p>A jam screen that follows Spotify: chords and lyrics for whatever is playing.</p>
+         <button class="secondary" id="cloud-google" type="button">Sign in with Google</button>` +
+         (site.spotify_accounts ? `<button class="secondary" id="cloud-spotify" type="button">Sign in with Spotify</button>` : "") +
+         (account.error ? `<p class="oops">${clean(account.error)}</p>` : "") +
+        `<p>Sign in to host a jam. New here? Signing in makes your account; the owner approves it.</p>
+         <p class="small"><b>Joining a jam?</b> Scan the code on its screen instead: no sign-in needed.</p>`) + `</div>`;
+    const on = (id, what) => { const el = document.getElementById(id); if (el) el.addEventListener("click", e => { e.preventDefault(); what(el); }); };
+    on("cloud-sign", el => { el.disabled = true; signIn(); });
+    on("cloud-google", el => { el.disabled = true; accountSignIn("google"); });
+    on("cloud-spotify", el => { el.disabled = true; accountSignIn("spotify"); });
+    on("cloud-again", () => checkAccount());
+    on("cloud-out", () => signOut());
   }
   async function start() {
     const style = document.createElement("style");
@@ -1172,6 +1237,8 @@
       #cloud-gate .box { text-align: center; max-width: 30em; padding: 2em; }
       #cloud-gate button { font-size: 22px; padding: 12px 32px; margin: 22px 0 10px; }
       #cloud-gate p { color: #aab2c5; font-size: 17px; line-height: 1.5; margin: 10px 0; }
+      #cloud-gate p.oops { color: #ffb4a8; }
+      #cloud-gate a { color: #aab2c5; }
       #cloud-gate p.small { font-size: 14px; opacity: .8; margin-top: 26px; }`;
     document.head.appendChild(style);
     const code = query.get("code"), pkce = store.get("pkce", null);
@@ -1184,6 +1251,7 @@
       }
     }
     gate();
+    if (role === "none" && store.get("account", null)) checkAccount();
     if (role === "host" && store.get("spotify", null)) hostLook();
     if (role === "guest") guestLook();
     document.addEventListener("visibilitychange", () => { if (!document.hidden && role === "host" && now.playing) queueRead = 0; });
@@ -1201,7 +1269,7 @@
 
 </script>
 <script>
-const PAGE = "b4f5176ad9";
+const PAGE = "61e7ecbd84";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2379,6 +2447,7 @@ function renderDev() {
   $("site-card").classList.toggle("hidden", !d.site_link);
   if (d.site_link && $("site-link").value !== d.site_link) $("site-link").value = d.site_link;
   if (d.site) $("site-say").textContent = `${d.site.sent} songs are in the website’s store` + (d.site.left ? `, ${d.site.left} still to send` : "") + (d.site.error ? `. ${d.site.error}` : ".");
+  if (d.site_people) drawSitePeople(d.site_people, d.site_people_error);
   $("mates-card").classList.toggle("hidden", !d.dev_link);
   if (d.dev_link && $("mates-link").value !== d.dev_link) { $("mates-link").value = d.dev_link; $("mates-qr").innerHTML = d.dev_qr || ""; }
   // what is built and what is coming (roadmap.json in the project)
@@ -2480,6 +2549,26 @@ async function setSetting(name, on, button) {
   pollDev();
 }
 $("prep-night").addEventListener("click", () => setSetting("overnight", !$("prep-night").classList.contains("on"), $("prep-night")));
+// who may host on the website (Developer → Website version)
+function drawSitePeople(people, error) {
+  const key = JSON.stringify(people);
+  if (drawn.sitePeople !== key) {
+    drawn.sitePeople = key;
+    const waiting = people.filter(p => !p.approved).length;
+    $("site-people").innerHTML = people.map(p => `<div class="site-person"><span class="who">${esc(p.email)}${p.name ? ` <span class="why">${esc(p.name)}</span>` : ""}</span>` +
+      `<span class="why">${p.approved ? "can host" : "waiting"}</span><button class="pill" type="button" data-email="${esc(p.email)}" data-on="${p.approved ? 0 : 1}">${p.approved ? "Remove" : "Approve"}</button></div>`).join("");
+    $("site-people-say").textContent = waiting ? `${waiting} waiting for you.` : "";
+  }
+  if (error) $("site-people-say").textContent = error;
+}
+async function siteApprove(email, on) {
+  $("site-people-say").textContent = "…";
+  const r = await post("/api/dev/site/approve", { email, on });
+  if (r && r.ok) { $("site-email").value = ""; $("site-people-say").textContent = ""; drawSitePeople(r.people || []); }
+  else $("site-people-say").textContent = (r && r.error) || "That didn’t work.";
+}
+$("site-people").addEventListener("click", e => { const b = e.target.closest("button[data-email]"); if (b) siteApprove(b.dataset.email, b.dataset.on === "1"); });
+$("site-add").addEventListener("click", () => { if ($("site-email").value.trim()) siteApprove($("site-email").value.trim(), true); });
 $("prio-go").addEventListener("click", async () => {
   const say = $("prio-say"); say.dataset.hold = "1"; say.textContent = "Asking Spotify for the playlist…";
   try { const r = await post("/api/dev/priority", { link: $("prio-link").value.trim() });
