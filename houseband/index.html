@@ -294,6 +294,10 @@
   .seg .c { display: block; color: var(--accent); font-weight: 800; font-size: .85em; line-height: 1.15; padding-right: .3em; white-space: nowrap; }
   .seg .x { display: block; }
   .ly.gap { text-align: center; font-size: 15px; }
+  .prep { margin-top: 3px; font-size: 14px; line-height: 1; }
+  .prep i { font-style: normal; font-weight: 700; margin-right: 9px; opacity: .28; }
+  .prep i.on { opacity: 1; color: var(--live); }
+  body.tv .prep { font-size: 1.5vw; }
   .ly.crow .c { color: var(--accent); font-weight: 800; margin-right: .7em; }
   .ly.crow .times-n { color: var(--dim); font-size: .8em; }
   .sec-label { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); margin: 12px 6px 2px; }
@@ -845,6 +849,7 @@
         <div class="meta">
           <div class="title" id="title">Nothing playing</div>
           <div class="artist" id="artist">Start a song on Spotify</div>
+          <div class="prep hidden" id="prep"><i id="prep-chords" title="Chords">♯</i><i id="prep-lyrics" title="Lyrics follow the song">≡</i><i id="prep-rhythm" title="Rhythm heard">♩</i></div>
         </div>
       </div>
       <div class="progress"><div id="bar"></div></div>
@@ -916,7 +921,7 @@
     <div id="laptop-start" class="hidden"><div class="box">
       <div class="mark">House <b>Band</b></div>
       <button class="secondary" id="laptop-go" type="button">Start</button>
-      <p>Goes full screen on whichever screen this window is on: drag it to the TV first.</p>
+      <p>Drag this window to the TV. Full screen is a button in the corner.</p>
       <p>Then play any song on Spotify. To keep it quiet, play it on <b>House Band laptop</b> (Spotify’s list of devices): it plays here without sound.</p>
     </div></div>
     <div id="laptop-bar" class="hidden"><span id="laptop-said"></span>
@@ -1191,6 +1196,7 @@
       const r = await fetch(site.supabase + "/functions/v1/hb-signin", { method: "POST",
         headers: { apikey: site.anon, Authorization: "Bearer " + await accountToken(), "Content-Type": "application/json" }, body: "{}" });
       const got = await r.json().catch(() => ({}));
+      if (got.email) store.set("email", got.email);
       if (r.ok && got.approved && got.host_key) { store.set("host", got.host_key); store.set("guest", null); location.replace(location.pathname + location.search); return; }
       if (r.ok) { account.state = "waiting"; account.email = got.email || ""; }
       else if (r.status === 401) { store.set("account", null); account.state = "none"; account.error = "Please sign in again."; }
@@ -1198,7 +1204,7 @@
     } catch (e) { account.state = store.get("account", null) ? "trouble" : "none"; }
     gate();
   }
-  function signOut() { ["account", "host", "spotify", "pkce"].forEach(name => store.set(name, null)); location.replace(location.pathname); }
+  function signOut() { ["account", "host", "spotify", "pkce", "email"].forEach(name => store.set(name, null)); location.replace(location.pathname); }
   const clean = text => String(text || "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
   function gate() {
     const signedIn = !!store.get("spotify", null);
@@ -1230,6 +1236,39 @@
     on("cloud-again", () => checkAccount());
     on("cloud-out", () => signOut());
   }
+  // ---------- home: who is signed in, this screen's settings, signing out (hosts) ----------
+  function home() {
+    let box = document.getElementById("cloud-home");
+    if (!box) { box = document.createElement("div"); box.id = "cloud-home"; box.className = "cloud-sheet"; document.body.appendChild(box); }
+    const email = store.get("email", ""), hasAccount = !!store.get("account", null), spotifyIn = !!store.get("spotify", null);
+    const pick = (id, label, on) => `<button class="pill${on ? " on" : ""}" id="${id}" type="button">${label}</button>`;
+    const row = (label, inner) => `<div class="row"><span>${label}</span><span class="picks">${inner}</span></div>`;
+    box.innerHTML = `<div class="box"><div class="mark">House <b>Band</b></div>
+      <p>${hasAccount ? "Signed in" + (email ? " as <b>" + clean(email) + "</b>" : "") : "Hosting with your own host link"}</p>` +
+      row("Chords", pick("home-easy", "Easy", now.level !== "real") + pick("home-real", "Real", now.level === "real")) +
+      row("This screen", pick("home-tv", "TV", cloudApi.tv) + pick("home-phone", "Phone", !cloudApi.tv)) +
+      row("Song sound here", pick("home-sound-on", "On", !!store.get("sound", false)) + pick("home-sound-off", "Off", !store.get("sound", false))) +
+      row("Spotify", spotifyIn ? `<button class="pill" id="home-spotify-out" type="button">Disconnect</button>` : `<button class="pill" id="home-spotify-in" type="button">Connect</button>`) +
+      (guestBox ? `<div class="qr">${guestBox}</div><p class="small">Friends scan this to follow along.</p>` : "") +
+      `<button class="secondary" id="home-back" type="button">Back to the jam</button>
+      <p class="small"><a href="#" id="home-out">${hasAccount ? "Sign out" : "Forget this device"}</a> · <a href="privacy.html">Privacy</a></p></div>`;
+    const on = (id, what) => { const el = document.getElementById(id); if (el) el.addEventListener("click", e => { e.preventDefault(); what(); }); };
+    const level = mode => { now.level = mode; store.set("level", mode); const t = now.track || now.last; if (t) setPref(t.id, { mode }); home(); };
+    on("home-easy", () => level("open")); on("home-real", () => level("real"));
+    on("home-tv", () => { store.set("screen", "tv"); location.replace(location.pathname + "?screen=tv"); });
+    on("home-phone", () => { store.set("screen", "phone"); location.replace(location.pathname + "?screen=phone"); });
+    on("home-sound-on", () => { store.set("sound", true); home(); }); on("home-sound-off", () => { store.set("sound", false); home(); });
+    on("home-spotify-out", () => { store.set("spotify", null); location.replace(location.pathname + location.search); });
+    on("home-spotify-in", () => signIn());
+    on("home-back", () => box.remove());
+    on("home-out", () => signOut());
+  }
+  function homeButton() {       // the phone view has no corner bar: a small button of its own
+    if (role !== "host" || cloudApi.tv || document.getElementById("cloud-home-open")) return;
+    const b = document.createElement("button"); b.id = "cloud-home-open"; b.className = "pill"; b.type = "button"; b.textContent = "Home";
+    b.addEventListener("click", home); document.body.appendChild(b);
+  }
+
   async function start() {
     const style = document.createElement("style");
     style.textContent = `#cloud-gate { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 60; display: flex; align-items: center;
@@ -1239,6 +1278,21 @@
       #cloud-gate p { color: #aab2c5; font-size: 17px; line-height: 1.5; margin: 10px 0; }
       #cloud-gate p.oops { color: #ffb4a8; }
       #cloud-gate a { color: #aab2c5; }
+      .cloud-sheet { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 58; display: flex; align-items: center; justify-content: center;
+        background: rgba(5, 7, 15, .96); overflow: auto; }
+      .cloud-sheet .box { text-align: center; width: 24em; max-width: 92%; padding: 1.5em 1em; }
+      .cloud-sheet p { color: #aab2c5; font-size: 16px; line-height: 1.5; margin: 10px 0 16px; }
+      .cloud-sheet p.small { font-size: 14px; opacity: .85; margin-top: 18px; }
+      .cloud-sheet a { color: #aab2c5; }
+      .cloud-sheet .row { display: flex; align-items: center; justify-content: space-between; margin: 10px 0; color: #d7dceb; font-size: 16px; }
+      .cloud-sheet .row .pill { margin-left: 6px; padding: 6px 14px; font-size: 14px; }
+      .cloud-sheet .qr { width: 150px; margin: 18px auto 0; background: #fff; border-radius: 8px; padding: 6px; }
+      .cloud-sheet .qr svg { display: block; width: 100%; height: auto; }
+      .cloud-sheet > .box > button.secondary { font-size: 18px; padding: 10px 28px; margin-top: 22px; }
+      #cloud-home .mark { font-size: 40px; line-height: 1.05; margin-bottom: 6px; }
+      .cloud-sheet .mark b { display: inline; }
+      .cloud-sheet { align-items: flex-start; } .cloud-sheet .box { margin: auto; }
+      #cloud-home-open { position: fixed; right: 10px; bottom: 10px; z-index: 40; padding: 5px 12px; font-size: 13px; opacity: .75; }
       #cloud-gate p.small { font-size: 14px; opacity: .8; margin-top: 26px; }`;
     document.head.appendChild(style);
     const code = query.get("code"), pkce = store.get("pkce", null);
@@ -1252,24 +1306,24 @@
     }
     gate();
     if (role === "none" && store.get("account", null)) checkAccount();
-    if (role === "host" && store.get("spotify", null)) hostLook();
+    if (role === "host" && store.get("spotify", null)) { hostLook(); homeButton(); }
     if (role === "guest") guestLook();
     document.addEventListener("visibilitychange", () => { if (!document.hidden && role === "host" && now.playing) queueRead = 0; });
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 
   const wide = window.innerWidth >= 1000 && !("ontouchstart" in window && window.innerWidth < 1200);
-  window.houseBandCloud = {
-    role, fetchState, post, token,
+  const cloudApi = window.houseBandCloud = {
+    role, fetchState, post, token, home,
     tv: role === "host" && (wantScreen ? wantScreen === "tv" : wide),     // the host's big screen is the TV screen
     phoneLink: location.pathname + "?screen=phone",
     calls: () => calls,
   };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();
 
 </script>
 <script>
-const PAGE = "61e7ecbd84";
+const PAGE = "86f6221293";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1613,7 +1667,7 @@ function renderSheet(a, mode) {
 
 /* ---------- lyrics ---------- */
 function lyricLineHTML(l, label, i) {
-  if (l.k === "g") return `<div class="ly gap" data-i="${i}">♪</div>`;
+  if (l.k === "g") return `<div class="ly gap" data-i="${i}">` + (l.hold ? `<span class="c">${esc(label([null].concat(l.hold)))}</span> ` : "") + `♪</div>`;   // a break: the chord that carries through it
   if (l.k === "c") return `<div class="ly crow" data-i="${i}">${l.ch.map(c => `<span class="c">${esc(label(c))}</span>`).join("")}` +
     (l.n > 1 ? `<span class="times-n">×${l.n}</span>` : "") + `</div>`;
   const text = l.x || "";
@@ -1817,15 +1871,14 @@ $("laptop-go").addEventListener("click", () => {
   laptop.started = true;
   $("laptop-start").classList.add("hidden");
   if (laptop.player && laptop.player.activateElement) laptop.player.activateElement();
-  laptopFull();
-});
+});          // no going full screen by itself (the owner, 2026-12-05): the corner bar's button does it
 $("laptop-full").addEventListener("click", () => { if (document.fullscreenElement) document.exitFullscreen(); else laptopFull(); });
 $("laptop-sound").addEventListener("click", () => {
   laptop.sound = !laptop.sound; laptopVolume(); laptopTake(Object.assign({}, state && state.laptop, { here: true, sound: laptop.sound }));
   post("/api/dev/setting", { name: "laptop_sound", on: laptop.sound }).catch(() => {});
 });
-$("laptop-controls").addEventListener("click", () => window.open("/", "house-band-controls"));
-if (cloud) $("laptop-controls").classList.add("hidden");     // the website version has no owner's control pad (yet)
+$("laptop-controls").addEventListener("click", () => cloud ? cloud.home() : window.open("/", "house-band-controls"));
+if (cloud) $("laptop-controls").textContent = "Home";      // the website version: who is signed in, settings, signing out
 // Easy / Real / Power for the song on this screen (the TV has no other way to choose when no phone is in charge)
 $("laptop-chords").addEventListener("click", () => {
   if (!state || !state.track || !arrangement) return;
@@ -1849,11 +1902,17 @@ function render() {
   if (t) {
     $("title").textContent = t.title;
     $("artist").textContent = t.artists.join(", ");
+    // how far this song's preparation has got: chords found, lyrics timed, rhythm heard
+    $("prep-chords").classList.toggle("on", !!arrangement);
+    $("prep-lyrics").classList.toggle("on", !!(lyrics && lyrics.state === "ready" && lyrics.synced));
+    $("prep-rhythm").classList.toggle("on", rhythmHeard());
+    $("prep").classList.remove("hidden");
     $("art").style.backgroundImage = t.art ? `url("${t.art}")` : "";
     $("total").textContent = fmt(t.duration_ms);
     $("device").textContent = /^Spotify has stopped/.test(s.spotify_error || "") ? s.spotify_error : s.playing ? (t.device ? "on " + t.device : "") : "Paused";
   } else {
     $("title").textContent = "Nothing playing";
+    $("prep").classList.add("hidden");
     $("artist").textContent = /^Spotify has stopped/.test(s.spotify_error || "") ? s.spotify_error : s.spotify_error ? "Can't reach Spotify" : "Start a song on Spotify";
     $("art").style.backgroundImage = "";
     $("device").textContent = "";
@@ -2070,11 +2129,13 @@ function wordTimes(text, start, room, beatMs) {
   return words.map((w, n) => { const at = start + each * done; done += sy[n]; return at; });
 }
 const viewerWords = () => !state || state.viewer_words !== false;      // switched in the Developer tab ("Screens")
+const rhythmHeard = () => !!(lyrics && lyrics.sync && (lyrics.sync.beats || []).length);     // this song has been listened to: its beat is known
+// words light up one by one only on songs whose rhythm has been heard (the owner, 2026-12-05)
 function lineWords(cur) {          // the line being sung has changed: find its words and when each is due
   (live.wordEls || []).forEach(el => { el.className = "w"; });
   live.wordEls = []; live.wordAt = []; live.word = -2;
   const l = cur >= 0 ? lyrics.lines[cur] : null;
-  if (!viewerWords() || !l || l.k !== "l" || !(l.x || "").trim() || lineTimes[cur] == null) return;
+  if (!viewerWords() || !rhythmHeard() || !l || l.k !== "l" || !(l.x || "").trim() || lineTimes[cur] == null) return;
   let next = lineTimes[cur] + 5000;
   for (let i = cur + 1; i < lineTimes.length; i++) if (lineTimes[i] != null && lineTimes[i] > lineTimes[cur]) { next = lineTimes[i]; break; }
   const heard = lyrics.sync && lyrics.sync.bpm;
@@ -2756,7 +2817,7 @@ if (location.hash === "#amp" && !isTV) setTimeout(() => { setTab("dev"); if (!am
    one on each new bar), the strum pattern with the stroke to play now lit, the chord, and the lyric line being
    sung, all exactly on their times (the play-along page lights things a little ahead, for reading). Plus ways to
    say what is off: move the beat or the lyrics by ear, tap along, one-tap verdicts and notes. */
-const SPEAKERS = "loafserver speakers";
+const SPEAKERS = "House Band speakers";
 const rh = { on: false, key: null, beats: [], blocks: [], wordAt: [], wordEls: [], word: -2, bpb: 4, phase: 0, nudge: 0, beatMs: 500, slots: 0, dotEls: [], slotEls: [],
              i: -2, alive: null, slot: -2, line: -2, bar: "", due: "", chord: undefined, nowChord: null, lineText: "", lastPos: 0, lastAt: 0 };
 const clickHere = { on: false, ctx: null, next: -1 };
