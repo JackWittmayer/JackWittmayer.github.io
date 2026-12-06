@@ -1348,7 +1348,7 @@
 
 </script>
 <script>
-const PAGE = "a3dcf991db";
+const PAGE = "49cce42b0f";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2210,6 +2210,15 @@ function wordTimes(text, start, room, beatMs) {
   let done = 0;
   return words.map((w, n) => { const at = start + each * done; done += sy[n]; return at; });
 }
+/* …and since 2026-12-06 they are: on the Mac mini a listen takes the singing out of the song and finds each word in it
+   (house_band/deep.py). A line it was sure of comes with real word times (lyrics.sync.words, keyed by the line's own
+   time); any other line still gets the estimate above. Never before the line itself lights. */
+function heardWords(l, lineAt) {
+  const all = lyrics && lyrics.sync && lyrics.sync.words, got = all && l && l.t != null ? all[String(Math.round(l.t))] : null;
+  if (!got || got.length !== (l.x || "").trim().split(/\s+/).length) return null;
+  const nudge = songPref("lyrics_nudge_ms");
+  return got.map(t => Math.max(lineAt, t + nudge));
+}
 const viewerWords = () => !state || state.viewer_words !== false;      // switched in the Developer tab ("Screens")
 const rhythmHeard = () => !!(lyrics && lyrics.sync && (lyrics.sync.beats || []).length);     // this song has been listened to: its beat is known
 // words light up one by one only on songs whose rhythm has been heard (the owner, 2026-12-05)
@@ -2221,7 +2230,7 @@ function lineWords(cur) {          // the line being sung has changed: find its 
   let next = lineTimes[cur] + 5000;
   for (let i = cur + 1; i < lineTimes.length; i++) if (lineTimes[i] != null && lineTimes[i] > lineTimes[cur]) { next = lineTimes[i]; break; }
   const heard = lyrics.sync && lyrics.sync.bpm;
-  live.wordAt = wordTimes(l.x, lineTimes[cur], next - lineTimes[cur], heard ? 60000 / heard : 0);
+  live.wordAt = heardWords(l, lineTimes[cur]) || wordTimes(l.x, lineTimes[cur], next - lineTimes[cur], heard ? 60000 / heard : 0);
   live.wordEls = Array.from(lineEls[cur].querySelectorAll(".w"));
 }
 function liveWords(pos) {          // light the words sung so far (a handful of class changes a second: fine on the TV)
@@ -2928,6 +2937,8 @@ function renderRhythm() {
   $("rh-heart").classList.toggle("on", !!(s.prefs && s.prefs.heart));
   const chordsSay = { ok: "", failed: "chords failed their check", stale: "chords changed since it was heard", none: "beat only, no chords lined up" };
   $("rh-facts").textContent = [grid && grid.bpm ? Math.round(grid.bpm) + " BPM heard" : tap ? Math.round(tap.bpm) + " BPM tapped" : "", grid ? chordsSay[sync.chords] || "" : "",
+    grid && sync.by ? (sync.by.beats === "model" ? "beat by the trained model" : "beat the old way") + (sync.by.bars === "model" ? ", bars too" : "") : "",
+    grid && sync.by && sync.by.word_lines && sync.by.word_lines[1] ? `words heard on ${sync.by.word_lines[0]} of ${sync.by.word_lines[1]} lines` : "",
     !s.playing ? "paused" : s.clock !== "player" ? "Spotify’s clock (rough)" : s.lock === "locked" ? "locked to the sound" :
       s.lock === "matching" ? "matching this play to the sound…" : "the player’s clock (not matched to the sound)", offsetMs ? "screen " + (offsetMs > 0 ? "+" : "−") + Math.abs(offsetMs / 1000) + " s" : ""].filter(Boolean).join(" · ");
   // no beat for this song yet: say what is happening, and offer the way to get one
@@ -3005,11 +3016,15 @@ function liveRhythm(pos, playing) {
         // than one a beat, finishing before the next line. (Real word times would need hearing the vocals.)
         const words = rh.lineText.trim().split(/\s+/);
         const room = (nxt >= 0 ? lineTimes[nxt] : lineTimes[cur] + 5000) - lineTimes[cur];
-        rh.wordAt = wordTimes(rh.lineText, lineTimes[cur], room, rh.beats.length ? rh.beatMs : 450);
+        const real = heardWords(l, lineTimes[cur]);
+        rh.wordsHeard = !!real;
+        rh.wordAt = real || wordTimes(rh.lineText, lineTimes[cur], room, rh.beats.length ? rh.beatMs : 450);
         $("rh-line").innerHTML = words.map(w => `<span>${esc(w)}</span>`).join(" ");
         rh.wordEls = Array.from($("rh-line").children);
       } else $("rh-line").textContent = cur >= 0 ? text(l) : "…";
       $("rh-word-note").classList.toggle("hidden", !rh.wordEls.length);
+      $("rh-word-note").textContent = rh.wordsHeard ? "This line's words are on the times they were heard sung."
+        : "Lines are on their real times; the word lit within a line is an estimate.";
       $("rh-line").classList.toggle("quiet", !l || l.k !== "l");
       $("rh-nextline").textContent = nxt >= 0 ? text(lyrics.lines[nxt]) : "";
       if (stepped && playing && l && l.k === "l") flash($("rh-lyric"), "#35583a", 350);
