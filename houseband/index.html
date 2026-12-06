@@ -990,6 +990,10 @@
     store.set("account", { access: hash.get("access_token"), refresh: hash.get("refresh_token"), until: Date.now() + ((+hash.get("expires_in") || 3600) - 60) * 1000 });
   const accountError = hash.get("error_description") || "";
   const cameAsGuest = !!hash.get("g");
+  // jackwittmayer.com/houseband/dev (which lands here as ?dev): the owner's way to the Developer dashboard at home.
+  // Remembered for ten minutes so that it survives the trip to Google's sign-in page and back.
+  if (query.has("dev")) store.set("want-dev", Date.now());
+  const wantDev = Date.now() - store.get("want-dev", 0) < 600000;
   if (location.hash) history.replaceState(null, "", location.pathname + location.search);   // keys don't stay in the address bar
   const hostKey = cameAsGuest ? null : store.get("host", null);
   const role = hostKey ? "host" : store.get("guest", null) ? "guest" : "none";
@@ -1269,6 +1273,25 @@
     b.addEventListener("click", home); document.body.appendChild(b);
   }
 
+  async function devDoor() {       // only the owner's account gets the link; the store checks, not this page
+    let box = document.getElementById("cloud-gate");
+    if (!box) { box = document.createElement("div"); box.id = "cloud-gate"; document.body.appendChild(box); }
+    const show = (inner) => { box.innerHTML = `<div class="box"><div class="mark">House <b>Band</b></div>` + inner + `</div>`;
+      const g = document.getElementById("cloud-google"); if (g) g.addEventListener("click", () => { g.disabled = true; accountSignIn("google"); });
+      const b = document.getElementById("cloud-back"); if (b) b.addEventListener("click", e => { e.preventDefault(); store.set("want-dev", null); location.replace(location.pathname); }); };
+    const back = `<p class="small"><a href="#" id="cloud-back">Back to House Band</a></p>`;
+    if (!store.get("account", null)) return show(`<p>Developer dashboard: sign in as House Band’s owner.</p><button class="secondary" id="cloud-google" type="button">Sign in with Google</button>` + back);
+    show(`<p>Opening the developer dashboard…</p>`);
+    try {
+      const r = await fetch(site.supabase + "/functions/v1/hb-dev", { method: "POST",
+        headers: { apikey: site.anon, Authorization: "Bearer " + await accountToken(), "Content-Type": "application/json" }, body: "{}" });
+      const got = await r.json().catch(() => ({}));
+      if (r.ok && /^https:\/\//.test(got.link || "")) { store.set("want-dev", null); location.replace(got.link); return; }
+      if (r.status === 401) { store.set("account", null); return devDoor(); }
+      show((r.status === 403 ? `<p>Only House Band’s owner can open the developer dashboard.</p>` : `<p>The house server hasn’t said where its dashboard is. Try again in a minute.</p>`) + back);
+    } catch (e) { show(`<p>Can’t reach House Band’s store right now.</p>` + back); }
+  }
+
   async function start() {
     const style = document.createElement("style");
     style.textContent = `#cloud-gate { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 60; display: flex; align-items: center;
@@ -1304,6 +1327,7 @@
         catch (e) { now.error = String(e.message || e); }
       }
     }
+    if (wantDev) { devDoor(); return; }
     gate();
     if (role === "none" && store.get("account", null)) checkAccount();
     if (role === "host" && store.get("spotify", null)) { hostLook(); homeButton(); }
@@ -1323,7 +1347,7 @@
 
 </script>
 <script>
-const PAGE = "799eebbe10";
+const PAGE = "0f44d98f81";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
