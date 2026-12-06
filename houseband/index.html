@@ -697,6 +697,12 @@
       <span class="dev-msg" id="rh-band-msg" style="flex: 1 1 12em">This screen plays the song’s chords in time, an instrument each. Set how loud each one is below.</span>
     </div>
     <div class="rh-mixer needs-beat" id="rh-mixer"></div>
+    <div class="rh-row hidden" id="rh-parts-row"><span class="rh-k">Recording</span>
+      <button class="pill" id="rh-parts" type="button">Play the parts</button>
+      <span id="rh-parts-sets"><button class="pill" type="button" data-set="all">Everything</button><button class="pill" type="button" data-set="no_guitar">No guitar</button><button class="pill" type="button" data-set="no_vocals">No vocals</button><button class="pill" type="button" data-set="drums">Drums only</button></span>
+      <span class="dev-msg" id="rh-parts-msg" style="flex: 1 1 12em"></span>
+    </div>
+    <div class="rh-mixer hidden" id="rh-parts-mixer"></div>
     <div class="rh-row needs-beat heard-only hidden" id="rh-ai-row"><span class="rh-k">AI hears</span>
       <span class="rh-val" id="rh-ai-chord">–</span>
       <span class="dev-msg" id="rh-ai-msg" style="flex: 1 1 12em"></span>
@@ -1418,7 +1424,7 @@
 
 </script>
 <script>
-const PAGE = "1ad8b45652";
+const PAGE = "ff49219fca";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1662,9 +1668,13 @@ function currentMode() {
 }
 function view(a, mode) {
   const R = realVersion();
-  if (mode === "real" && R) return { chords: R.chords, sections: sheetMap(3) || R.sections, strum: a.strum, capo: R.capo, idx: 3 };
-  if (mode === "power" && a.power) return { chords: a.power.chords, sections: sheetMap(2) || a.power.sections, strum: a.power.strum, capo: 0, idx: 2 };
-  return { chords: a.chords, sections: sheetMap(1) || a.sections, strum: a.strum, capo: a.capo, idx: 1 };
+  const v = mode === "real" && R ? { chords: R.chords, sections: sheetMap(3) || R.sections, strum: a.strum, capo: R.capo, idx: 3 }
+    : mode === "power" && a.power ? { chords: a.power.chords, sections: sheetMap(2) || a.power.sections, strum: a.power.strum, capo: 0, idx: 2 }
+    : { chords: a.chords, sections: sheetMap(1) || a.sections, strum: a.strum, capo: a.capo, idx: 1 };
+  // the chord model's chords are the ones shown for this song (Developer → Rhythm → Chords from): its shapes too
+  const own = lyrics && lyrics.shapes && lyrics.shapes[v.idx];
+  if (own && own.length) v.chords = own;
+  return v;
 }
 /* The song map must say what the chords over the lyrics say (the owner, 2026-12-05: "song map shows different chords
    from what's above lyrics"). So when the lyrics carry a chord sheet's chords, the map is made from those very
@@ -1798,7 +1808,7 @@ function renderSheet(a, mode) {
     b.classList.toggle("hidden", (b.dataset.mode === "real" && !R) || (b.dataset.mode === "power" && !a.power));
   });
   chordDict = {};
-  a.chords.concat(a.power ? a.power.chords : [], R ? R.chords : []).forEach(c => chordDict[c.name] = c);
+  a.chords.concat(a.power ? a.power.chords : [], R ? R.chords : [], [].concat.apply([], ((lyrics && lyrics.shapes) || []).filter(Boolean))).forEach(c => chordDict[c.name] = c);
 
   const tm = a.timing || { bpm: a.bpm || 90, beats_per_bar: 4 };
   const slots = (v.strum && v.strum.slots) || [];
@@ -3229,35 +3239,12 @@ function bandHush() {            // everything sounding or about to: faded out a
   band.live.forEach(n => { try { n.g.gain.cancelScheduledValues(ctx.currentTime); n.g.gain.setTargetAtTime(0, ctx.currentTime, 0.012); } catch (e) {} n.stop(ctx.currentTime + 0.08); });
   band.live = [];
 }
-/* Which chords this card shows and plays (the owner, 2026-12-06: "toggle which source the chords come from? I want to
-   try chordmini system"): the chord sheet's (timed by the chord model where it can be), or what the chord model
-   hears in the recording, all on its own. Kept on this device. */
-let chordSource = "sheet";
-try { if (localStorage.getItem("gd-chords-from") === "ai") chordSource = "ai"; } catch (e) {}
-/* The model's chords as the highway's blocks: each on the time the model heard it begin (put on a beat or a half-beat
-   when it is within 60 ms of one, as the sheet's are), named the way the chosen view names chords: the shape to
-   hold with the capo on, or the power chord. Where the model hears no chord, the block before it ends. */
-function aiBlocks(chords, sv, mode) {
-  const capo = sv && mode !== "power" ? sv.capo || 0 : 0, b = rh.beats, out = [];
-  const tidy = ms => {
-    let lo = 0, hi = b.length; while (lo < hi) { const m = (lo + hi) >> 1; if (b[m] <= ms) lo = m + 1; else hi = m; }
-    let best = ms, off = 61;
-    for (let k = Math.max(0, lo - 2); k <= Math.min(b.length - 1, lo); k++) [b[k], k + 1 < b.length ? (b[k] + b[k + 1]) / 2 : b[k]].forEach(spot => {
-      if (Math.abs(spot - ms) < off) { off = Math.abs(spot - ms); best = spot; } });
-    return best;
-  };
-  let open = null;
-  chords.forEach(c => {
-    const t = Math.round(tidy(c[0])) + rh.nudge;
-    const name = !c[1] ? null : mode === "power" ? c[1].replace(/^([A-G][#b]?).*$/, "$1") + "5" : capo ? transposeChord(c[1], 12 - capo) : c[1];
-    if (open && name === open.name) return;            // the same chord, said again
-    if (open) open.end = Math.max(open.t + 1, t);
-    open = name ? { t: open ? Math.max(t, open.end) : t, name, end: null } : null;
-    if (open) out.push(open);
-  });
-  if (open) open.end = open.t + 8000;
-  return out.filter(x => x.end - x.t >= 60);
-}
+/* Whose chords are shown and played (the owner, 2026-12-06: "toggle which source the chords come from? I want to
+   try chordmini system", then "use the ai model chords for play along version"): the chord sheet's (timed by the
+   chord model where it can be), or what the chord model hears in the recording, all on its own. One switch for the
+   whole house, kept by the server (`state.chords_from`): with the model chosen, a song it has heard arrives with
+   its chords over the lyrics, in the song map, in the shapes and on the highway (aiview.py). */
+const chordsWanted = () => (state && state.chords_from) === "ai" ? "ai" : "sheet";
 /* The highway's chords one at a time: a cell that holds two ("Dm E") shares its time between them. Each with the
    shape the page shows for it and the capo, so the guitar view draws it and the band's guitar plays it. */
 function chordsFlat() {
@@ -3355,10 +3342,108 @@ $("rh-mixer").addEventListener("input", e => {
   bandLevels();
   if (part === "music") laptopVolume(); else if (band.on) bandNeeds();
 });
-$("rh-src-row").addEventListener("click", e => {
-  const pick = e.target.dataset && e.target.dataset.src; if (!pick || e.target.disabled) return;
-  chordSource = pick; try { localStorage.setItem("gd-chords-from", pick); } catch (err) {}
+$("rh-src-row").addEventListener("click", async e => {
+  const pick = e.target.dataset && e.target.dataset.src; if (!pick || e.target.disabled || pick === chordsWanted()) return;
+  if (state) state.chords_from = pick;
+  if (devData) (devData.settings = devData.settings || {}).chords_from = pick;
   renderRhythm();
+  try { await post("/api/dev/setting", { name: "chords_from", value: pick }); } catch (err) { devSay("Couldn’t reach the server."); }
+  poll();
+});
+/* ---------- the recording, an instrument at a time ----------
+   The owner asked (2026-12-06) for the songs "with varying layers of instruments": drums only, everything but the
+   guitar, everything but the singing. The server has split the recording into parts (stems.py; `state.parts` says
+   which, for the owner only). This screen plays them itself, each with its own volume: Spotify is paused (as for the
+   practice tempo, whose clock this runs on) and the parts are started together on the song's clock, so the beat,
+   chords and words stay with the sound. At a practice tempo the server sends the parts stretched, still in key. */
+const PART_NAMES = { drums: "Drums", bass: "Bass", guitar: "Guitar", piano: "Piano", vocals: "Vocals", other: "The rest" };
+const PART_SETS = { all: () => 100, no_guitar: p => p === "guitar" ? 0 : 100, no_vocals: p => p === "vocals" ? 0 : 100, drums: p => p === "drums" ? 100 : 0 };
+const parts = { on: false, id: null, rate: 0, wantRate: 0, wantAt: 0, bufs: null, loading: 0, gains: {}, srcs: [], vol: {}, from: 0, fromAt: 0, said: "", shown: "" };
+try { const kept = JSON.parse(localStorage.getItem("gd-parts") || "{}"); Object.keys(PART_NAMES).forEach(p => { parts.vol[p] = typeof kept[p] === "number" ? Math.max(0, Math.min(100, kept[p])) : 100; }); } catch (e) { Object.keys(PART_NAMES).forEach(p => { parts.vol[p] = 100; }); }
+function partsSay(text) { parts.said = text; $("rh-parts-msg").textContent = text; }
+function partsStop() { parts.srcs.forEach(s => { try { s.stop(); } catch (e) {} }); parts.srcs = []; }
+function partsOff(why) { parts.on = false; parts.bufs = null; parts.id = null; parts.rate = 0; parts.loading++; partsStop(); partsSay(why || ""); rh.key = null; }
+function partsLevels() { Object.keys(parts.gains).forEach(p => { const v = (parts.vol[p] || 0) / 100; parts.gains[p].gain.value = v * v; }); }
+function partsLoad(id, rate, names) {       // fetch and unpack every part at this tempo; an older load still under way is dropped
+  const ctx = soundCtx(), run = ++parts.loading, got = {};
+  let done = 0;
+  parts.bufs = null; parts.id = id; parts.rate = rate; partsStop();
+  partsSay(`Loading the parts… 0 of ${names.length}`);
+  const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const unpack = Off ? new Off(1, 2, 22050) : ctx;      // unpacked at the files' own rate: a quarter of the memory
+  names.forEach(name => {
+    const q = `id=${id}&part=${name}&tempo=${rate.toFixed(3)}`;
+    fetch(devKey ? stateURL + "get=/api/stems&" + q : "/api/stems?" + q).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(raw => new Promise((yes, no) => unpack.decodeAudioData(raw, yes, no)))
+      .then(buf => {
+        if (run !== parts.loading) return;
+        got[name] = buf; done++;
+        partsSay(`Loading the parts… ${done} of ${names.length}`);
+        if (done === names.length) { parts.bufs = got; partsSay(rate === 1 ? "Playing the recording’s parts from this screen. Spotify is paused." : `Playing the parts at ${Math.round(rate * 100)}%, still in key. Spotify is paused.`); }
+      }).catch(() => { if (run === parts.loading) partsOff("Couldn’t load the parts."); });
+  });
+}
+function partsStart(pos) {
+  const ctx = band.ctx, rate = parts.rate, lag = (ctx.baseLatency || 0) + (ctx.outputLatency || 0), when = ctx.currentTime + 0.06;
+  const offset = Math.max(0, pos / 1000 / rate + 0.06 + lag);        // where in the (stretched) part the sound is when it is heard
+  partsStop();
+  Object.keys(parts.bufs).forEach(name => {
+    if (!parts.gains[name]) { parts.gains[name] = ctx.createGain(); parts.gains[name].connect(ctx.destination); }
+    if (offset >= parts.bufs[name].duration) return;
+    const src = ctx.createBufferSource(); src.buffer = parts.bufs[name]; src.connect(parts.gains[name]); src.start(when, offset); parts.srcs.push(src);
+  });
+  partsLevels();
+  parts.from = offset - 0.06 - lag; parts.fromAt = ctx.currentTime;
+}
+function partsTick(pos, playing) {
+  if (!parts.on) return;
+  if (!free.on || !state || !state.track || state.track.id !== parts.id) { partsOff(""); renderRhythm(); return; }
+  if (free.rate !== parts.wantRate) { parts.wantRate = free.rate; parts.wantAt = performance.now(); }
+  if (parts.rate !== parts.wantRate) {          // the tempo slider moved: once it has rested, fetch the parts at that tempo
+    partsStop();
+    if (performance.now() - parts.wantAt > 500) partsLoad(parts.id, parts.wantRate, state.parts || []);
+    return;
+  }
+  if (!parts.bufs || !playing) { if (parts.srcs.length) partsStop(); return; }
+  const ctx = band.ctx, at = (parts.from + (ctx.currentTime - parts.fromAt)) * 1000 * parts.rate;
+  if (!parts.srcs.length || Math.abs(at - pos) > 70) partsStart(pos);       // just begun, or the song was moved
+}
+function partsShow() {
+  const have = !cloud && state && state.track && state.parts && state.parts.length ? state.parts : null;
+  $("rh-parts-row").classList.toggle("hidden", !have);
+  $("rh-parts-mixer").classList.toggle("hidden", !have || !parts.on);
+  $("rh-parts-sets").classList.toggle("hidden", !parts.on);
+  if (!have) return;
+  $("rh-parts").classList.toggle("on", parts.on);
+  $("rh-parts").textContent = parts.on ? "Stop the parts" : "Play the parts";
+  if (!parts.on && !parts.said) $("rh-parts-msg").textContent = "The recording split into instruments, played from this screen with a volume each. Spotify pauses.";
+  const key = have.join() + JSON.stringify(parts.vol);
+  if (parts.on && parts.shown !== key) {
+    parts.shown = key;
+    $("rh-parts-mixer").innerHTML = Object.keys(PART_NAMES).filter(p => have.indexOf(p) >= 0).map(p => `<label class="mx"><span>${PART_NAMES[p] || esc(p)}</span><input type="range" min="0" max="100" step="5" value="${parts.vol[p]}" data-part="${p}"><b>${parts.vol[p]}</b></label>`).join("");
+  }
+}
+function partsKeep() { try { localStorage.setItem("gd-parts", JSON.stringify(parts.vol)); } catch (e) {} partsLevels(); }
+$("rh-parts-mixer").addEventListener("input", e => {
+  const p = e.target.dataset.part; if (!p) return;
+  parts.vol[p] = +e.target.value; e.target.nextElementSibling.textContent = e.target.value;
+  parts.shown = (state.parts || []).join() + JSON.stringify(parts.vol);
+  partsKeep();
+});
+$("rh-parts-sets").addEventListener("click", e => {
+  const set = PART_SETS[e.target.dataset && e.target.dataset.set]; if (!set) return;
+  Object.keys(PART_NAMES).forEach(p => { parts.vol[p] = set(p); });
+  partsKeep(); partsShow();
+});
+$("rh-parts").addEventListener("click", () => {
+  if (parts.on) { partsOff(""); renderRhythm(); return; }
+  if (!state || !state.track || !state.parts || !soundCtx()) return;
+  parts.on = true; parts.said = "";
+  const first = freeSet(free.on ? free.rate : 1);
+  parts.wantRate = free.rate; parts.wantAt = performance.now();
+  partsLoad(state.track.id, free.rate, state.parts);
+  freeShow(); render();
+  if (first) post("/api/dev/transport", { do: "pause" }).then(r => { if (!r.ok) partsSay("Couldn’t pause Spotify: " + r.error); }).catch(() => partsSay("Couldn’t reach the server: Spotify may still be playing."));
 });
 $("rh-band").addEventListener("click", () => {
   band.on = !band.on;
@@ -3387,7 +3472,8 @@ function renderRhythm() {
   $("rh-song").textContent = t.title;
   $("rh-heart").classList.toggle("on", !!(s.prefs && s.prefs.heart));
   const chordsSay = { ok: "", failed: "chords failed their check", stale: "chords changed since it was heard", none: "beat only, no chords lined up" };
-  if (grid && sync.ai && sync.ai.measured) chordsSay.ok = "chord changes timed by the chord model";
+  if (grid && sync.by && sync.by.chords === "ai") chordsSay.ok = chordsSay.failed = chordsSay.stale = chordsSay.none = "the chord model’s chords";
+  else if (grid && sync.ai && sync.ai.measured) chordsSay.ok = "chord changes timed by the chord model";
   $("rh-facts").textContent = [grid && grid.bpm_range ? `${grid.bpm_range[0]} to ${grid.bpm_range[1]} BPM heard (the tempo changes)` : grid && grid.bpm ? Math.round(grid.bpm) + " BPM heard" : tap ? Math.round(tap.bpm) + " BPM tapped" : "", grid ? chordsSay[sync.chords] || "" : "",
     grid && sync.by ? (sync.by.beats === "model" ? "beat by the trained model" : "beat the old way") + (sync.by.bars === "model" ? ", bars too" : "") : "",
     grid && sync.by && sync.by.word_lines && sync.by.word_lines[1] ? `words heard on ${sync.by.word_lines[0]} of ${sync.by.word_lines[1]} lines` : "",
@@ -3412,16 +3498,16 @@ function renderRhythm() {
   $("rh-play-there").classList.toggle("hidden", !elsewhere);
   // which chords: the sheet's, or the chord model's own. A song the model hasn't heard has only the sheet's; a
   // song with no sheet lined up has only the model's.
-  const heardBy = !!(grid && sync.ai && sync.ai.chords && sync.ai.chords.length), noSheet = !!(grid && sync.by && sync.by.chords === "ai");
-  rh.fromAI = heardBy && (chordSource === "ai" || noSheet);
-  document.querySelectorAll("#rh-src-row [data-src]").forEach(b => {
-    b.classList.toggle("on", (b.dataset.src === "ai") === rh.fromAI);
-    b.disabled = b.dataset.src === "ai" ? !heardBy : noSheet;
-  });
-  $("rh-src-msg").textContent = !heardBy ? "The chord model hasn’t heard this song yet." : noSheet ? "No chord sheet is lined up for this song: these are the chord model’s chords."
-    : rh.fromAI ? "What the chord model hears in the recording, on its own times. On this card only: the chords over the lyrics and the song map stay the sheet’s."
+  const heardBy = !!(grid && sync.ai && sync.ai.chords && sync.ai.chords.length), wanted = chordsWanted();
+  rh.fromAI = !!(heardBy && sync.by && sync.by.chords === "ai");      // the server sent this song with the model's chords
+  document.querySelectorAll("#rh-src-row [data-src]").forEach(b => b.classList.toggle("on", b.dataset.src === wanted));
+  $("rh-src-msg").textContent = !heardBy ? "The chord model hasn’t heard this song yet" + (wanted === "ai" ? ": these are the sheet’s chords." : ".")
+    : rh.fromAI && wanted !== "ai" ? "No chord sheet is lined up for this song: these are the chord model’s chords."
+    : rh.fromAI ? "What the chord model hears in the recording, each change on the beat or half-beat nearest it. On every screen: over the lyrics, in the song map and the shapes too."
+    : wanted === "ai" ? "Switching to the chord model’s chords…"
     : "The sheet’s chords, on the times the chord model heard them where it heard the same chord.";
   $("rh-band").classList.toggle("on", band.on);
+  partsShow();
   const mine = !!(laptop.player && laptop.sound), music = document.querySelector('#rh-mixer [data-mix="music"]');
   if (music) { music.disabled = !mine; music.parentNode.classList.toggle("off", !mine); music.parentNode.title = mine ? "" : "Only when this window is the one playing the music. Otherwise set it in Spotify or on the speakers."; }
 
@@ -3443,20 +3529,20 @@ function renderRhythm() {
   rh.i = -2; rh.alive = null; rh.slot = -2; rh.line = -2; rh.chord = undefined; clickHere.next = -1;
   rh.blocks = [];
   const sv = arrangement ? view(arrangement, mode) : null;
-  if (rh.fromAI) rh.blocks = aiBlocks(sync.ai.chords, sv, mode);
-  else if (grid && sv) {
+  if (grid && sv) {
     (sync.timeline || []).forEach(e => {
       const name = e[sv.idx] || e[1], last = rh.blocks[rh.blocks.length - 1];
-      if (name && !(last && last.name === name)) rh.blocks.push({ t: e[0] + rh.nudge, name });
+      if (!name) { if (last && last.end == null) last.end = Math.max(last.t + 1, e[0] + rh.nudge); return; }      // the chord model hears no chord here: the one before ends
+      if (!(last && last.name === name && last.end == null)) rh.blocks.push({ t: e[0] + rh.nudge, name });
     });
-    rh.blocks.forEach((b, i) => b.end = i + 1 < rh.blocks.length ? rh.blocks[i + 1].t : b.t + 8000);
+    rh.blocks.forEach((b, i) => { if (b.end == null) b.end = i + 1 < rh.blocks.length ? rh.blocks[i + 1].t : b.t + 8000; });
   }
   rh.flat = chordsFlat(); rh.flatAt = -2; guitarView(-1);
   $("rh-band-row").classList.toggle("hidden", !rh.flat.length);
   const ai = grid && sync.ai && sync.ai.chords && sync.ai.chords.length ? sync.ai : null;      // what the chord model heard in the sound
   rh.ai = ai ? ai.chords : []; rh.aiAt = -2;
   $("rh-ai-row").classList.toggle("hidden", !ai);
-  if (ai) $("rh-ai-msg").textContent = [ai.of ? `${ai.measured} of the ${ai.of} chords over the words are on the times the chord model heard them` : "",
+  if (ai) $("rh-ai-msg").textContent = [ai.of && !rh.fromAI ? `${ai.measured} of the ${ai.of} chords over the words are on the times the chord model heard them` : "",
     ai.agree != null ? `it hears the sheet’s chord ${Math.round(ai.agree * 100)}% of the time` : "",
     ai.shift ? `the sheet looks ${Math.abs(ai.shift)} semitone${Math.abs(ai.shift) === 1 ? "" : "s"} too ${ai.shift > 0 ? "low" : "high"}` : ""].filter(Boolean).join(" · ");
   if (band.on) bandBuild(); else { band.events = []; band.next = -1; }
@@ -3548,6 +3634,7 @@ function liveRhythm(pos, playing) {
     if (a !== rh.aiAt) { rh.aiAt = a; $("rh-ai-chord").textContent = a >= 0 && rh.ai[a][1] ? rh.ai[a][1] : "–"; }
   }
   bandTick(pos, playing);
+  partsTick(pos, playing);
   // the beat
   const b = rh.beats;
   if (!b.length) { rh.lastPos = pos; rh.lastAt = at; return; }
