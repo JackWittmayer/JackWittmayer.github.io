@@ -1348,7 +1348,7 @@
 
 </script>
 <script>
-const PAGE = "812deb4a79";
+const PAGE = "a3dcf991db";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1562,29 +1562,55 @@ function currentMode() {
 }
 function view(a, mode) {
   const R = realVersion();
-  if (mode === "real" && R) return { chords: R.chords, sections: R.sections, strum: a.strum, capo: R.capo, idx: 3 };
-  if (mode === "power" && a.power) return { chords: a.power.chords, sections: sheetMap(R, 2) || a.power.sections, strum: a.power.strum, capo: 0, idx: 2 };
-  return { chords: a.chords, sections: sheetMap(R, 1) || a.sections, strum: a.strum, capo: a.capo, idx: 1 };
+  if (mode === "real" && R) return { chords: R.chords, sections: sheetMap(3) || R.sections, strum: a.strum, capo: R.capo, idx: 3 };
+  if (mode === "power" && a.power) return { chords: a.power.chords, sections: sheetMap(2) || a.power.sections, strum: a.power.strum, capo: 0, idx: 2 };
+  return { chords: a.chords, sections: sheetMap(1) || a.sections, strum: a.strum, capo: a.capo, idx: 1 };
 }
 /* The song map must say what the chords over the lyrics say (the owner, 2026-12-05: "song map shows different chords
-   from what's above lyrics"). Both then come from the one chord sheet: its parts (the Real version), with each of
-   its chords turned into the easy or power chord the lyric lines use for it. Null when that can't be done (no
-   sheet under the lyrics, or a chord the lines never use): the arrangement's own map is shown then. */
-function sheetMap(R, idx) {
+   from what's above lyrics"). So when the lyrics carry a chord sheet's chords, the map is made from those very
+   lines: each part of the song once (its first time through), one row per sung line, repeated rows counted.
+   Null when the lyrics carry no sheet: the arrangement's own map is shown then. `mapMismatch` is the check
+   (tools/ui/smoke.py runs it on real songs). */
+function sheetMap(idx) {
   const L = lyrics;
-  if (!R || !R.sections || !L || !L.chords_from || !L.lines || (R.url && R.url !== L.chords_from)) return null;
-  const to = {};
-  L.lines.forEach(l => (l.ch || []).forEach(c => {
-    const real = String(c[3] || "").split(" "), mine = String(c[idx] || "").split(" ");
-    if (real.length === mine.length) real.forEach((r, i) => { if (r && mine[i]) to[r] = mine[i]; });
-  }));
-  const out = [];
-  for (let i = 0; i < R.sections.length; i++) {
-    const sec = R.sections[i], prog = sec.progression.map(c => c === "|" ? c : to[c]);
-    if (prog.some(c => !c)) return null;
-    out.push({ name: sec.name, note: sec.note, progression: prog });
-  }
-  return out;
+  if (!L || !L.chords_from || !L.lines) return null;
+  const order = [], seen = {}; let cur = null, open = null;
+  L.lines.forEach(l => {
+    if (l.s) {
+      const name = String(l.s).replace(/\s*\d+\s*$/, "").trim() || l.s;      // "Verse 2" plays like "Verse"
+      if (name !== cur) { cur = name; open = seen[name] ? null : (seen[name] = { name: name, rows: [] }); if (open) order.push(open); }
+    }
+    if (!open || (l.k !== "l" && l.k !== "c") || !l.ch || !l.ch.length) return;
+    const chords = [].concat.apply([], l.ch.map(c => String(c[idx] || c[1]).split(" "))).filter(Boolean);
+    const last = open.rows[open.rows.length - 1];
+    if (last && last.c.join(" ") === chords.join(" ")) last.n += l.n || 1; else open.rows.push({ c: chords, n: l.n || 1 });
+  });
+  const parts = order.filter(part => part.rows.length);
+  if (!parts.length) return null;
+  return parts.map(part => ({ name: part.name, note: "", rows: part.rows,
+    progression: [].concat.apply([], part.rows.map((r, i) => (i ? ["|"] : []).concat(r.c))) }));
+}
+// Chords over the lyrics that the song map's part doesn't have, or the other way round: [] when they agree.
+function mapMismatch() {
+  const L = lyrics, off = [];
+  if (!L || !L.chords_from || !lineEls.length) return off;
+  const inMap = {}, inLyrics = {}, seen = {}; let cur = null, first = false;      // each part's first time through, as the map shows it
+  document.querySelectorAll("#sections .section").forEach(sec => {
+    const name = sec.querySelector(".section-name").textContent; inMap[name] = {};
+    sec.querySelectorAll(".prog .c").forEach(c => { inMap[name][c.textContent] = 1; });
+  });
+  L.lines.forEach((l, i) => {
+    if (l.s) { const name = String(l.s).replace(/\s*\d+\s*$/, "").trim() || l.s; if (name !== cur) { cur = name; first = !seen[name]; seen[name] = 1; } }
+    if (!cur || !first || l.k === "g") return;
+    inLyrics[cur] = inLyrics[cur] || {};
+    lineEls[i].querySelectorAll(".c").forEach(c => c.textContent.split(" ").forEach(n => { if (n) inLyrics[cur][n] = 1; }));
+  });
+  Object.keys(inLyrics).forEach(name => {
+    if (!inMap[name]) { if (Object.keys(inLyrics[name]).length) off.push(name + ": not in the song map"); return; }
+    Object.keys(inLyrics[name]).forEach(n => { if (!inMap[name][n]) off.push(name + ": " + n + " is over the lyrics but not in the map"); });
+    Object.keys(inMap[name]).forEach(n => { if (!inLyrics[name][n]) off.push(name + ": " + n + " is in the map but not over the lyrics"); });
+  });
+  return off;
 }
 
 /* ---------- arrangement ---------- */
@@ -1686,7 +1712,7 @@ function renderSheet(a, mode) {
   $("sections").innerHTML = v.sections.map((s, i) => `<div class="section" data-n="${esc(normName(s.name))}">` +
     `<div class="section-head"><span class="section-name">${esc(s.name)}</span>` +
     (s.note ? `<span class="section-note">${esc(s.note)}</span>` : "") + `</div>` +
-    `<div class="prog">${progHTML(s.progression, name)}</div></div>`).join("");
+    `<div class="prog">${progHTML(s, name)}</div></div>`).join("");
 
   $("chips").innerHTML = [
     `${Math.round(tm.bpm)} BPM${a.bpm_source && a.bpm_source !== "estimate" ? " (" + a.bpm_source + ")" : ""}`,
@@ -1711,15 +1737,14 @@ function renderSheet(a, mode) {
 }
 
 // A part's chords in the song map: four measures to a line (the owner, 2026-12-05), a bar line between measures.
-function progHTML(progression, name) {
+function progHTML(sec, name) {
+  const chord = c => `<span class="c">${esc(name(c))}</span>`, brk = `<span class="brk"></span>`;
+  if (sec.rows) return sec.rows.map(r => r.c.map(chord).join("") + (r.n > 1 ? `<span class="times-n">×${r.n}</span>` : "")).join(brk);   // from the chords over the lyrics: a row per sung line
   const measures = [[]];
-  progression.forEach(c => { if (c === "|") measures.push([]); else measures[measures.length - 1].push(c); });
+  sec.progression.forEach(c => { if (c === "|") measures.push([]); else measures[measures.length - 1].push(c); });
   if (!measures[measures.length - 1].length) measures.pop();
-  if (measures.length === 1 && progression.indexOf("|") < 0) {      // a map with no bar lines (from a chord sheet): four chords to a line
-    return measures[0].map((c, i) => `<span class="c">${esc(name(c))}</span>` + ((i + 1) % 4 === 0 && i + 1 < measures[0].length ? `<span class="brk"></span>` : "")).join("");
-  }
-  return measures.map((m, i) => m.map(c => `<span class="c">${esc(name(c))}</span>`).join("") +
-    (i + 1 === measures.length ? "" : (i + 1) % 4 === 0 ? `<span class="brk"></span>` : `<span class="bar"></span>`)).join("");
+  return measures.map((m, i) => m.map(chord).join("") +
+    (i + 1 === measures.length ? "" : (i + 1) % 4 === 0 ? brk : `<span class="bar"></span>`)).join("");
 }
 
 /* ---------- lyrics ---------- */
