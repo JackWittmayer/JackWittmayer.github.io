@@ -336,6 +336,10 @@
   .section-note { color: var(--dim); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .prog { display: flex; flex-wrap: wrap; align-items: center; margin-top: 4px; }
   .prog .c { background: var(--raised); border-radius: 8px; padding: 3px 10px; font-weight: 800; font-size: 18px; margin: 3px 6px 3px 0; }
+  /* the line of chords being played: lit, the part's other lines stepped back */
+  .section.live .prog .c.on { background: var(--live); color: #0f2412; }
+  .section.live.rowed .prog .c:not(.on) { opacity: .5; }
+  body.rb .section.live .prog .c.on { background: var(--accent); color: var(--accent-ink); }
   .prog .brk { flex-basis: 100%; width: 100%; height: 0; }      /* next four measures start a new line */
   .prog .bar { width: 2px; height: 22px; background: var(--border); border-radius: 1px; margin-right: 6px; }
 
@@ -1424,7 +1428,7 @@
 
 </script>
 <script>
-const PAGE = "509d3bb09a";
+const PAGE = "fa2ce14d60";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1848,7 +1852,8 @@ function renderSheet(a, mode) {
   $("sections").innerHTML = v.sections.map((s, i) => `<div class="section" data-n="${esc(normName(s.name))}" data-x="${esc(exactName(s.name))}">` +
     `<div class="section-head"><span class="section-name">${esc(s.name)}</span>` +
     (s.note ? `<span class="section-note">${esc(s.note)}</span>` : "") + `</div>` +
-    `<div class="prog">${progHTML(s, name)}</div></div>`).join("");
+    `<div class="prog" data-idx="${v.idx}" data-rows="${s.rows ? s.rows.length : 0}" data-bars="${s.rows ? 0 : s.progression.filter(c => c === "|").length + 1}">${progHTML(s, name)}</div></div>`).join("");
+  live.mapRow = null;
 
   $("chips").innerHTML = [
     `${Math.round(tm.bpm)} BPM${a.bpm_source && a.bpm_source !== "estimate" ? " (" + a.bpm_source + ")" : ""}`,
@@ -1873,13 +1878,14 @@ function renderSheet(a, mode) {
 }
 
 // A part's chords in the song map: four measures to a line (the owner, 2026-12-05), a bar line between measures.
+// Every chord carries the number of its line (data-r) and its plain name (data-c), so the line being played can be lit (mapRowNow).
 function progHTML(sec, name) {
-  const chord = c => `<span class="c">${esc(name(c))}</span>`, brk = `<span class="brk"></span>`;
-  if (sec.rows) return sec.rows.map(r => r.c.map(chord).join("") + (r.n > 1 ? `<span class="times-n">×${r.n}</span>` : "")).join(brk);   // from the chords over the lyrics: a row per sung line
+  const chord = (c, r) => `<span class="c" data-r="${r}" data-c="${esc(c)}">${esc(name(c))}</span>`, brk = `<span class="brk"></span>`;
+  if (sec.rows) return sec.rows.map((r, i) => r.c.map(c => chord(c, i)).join("") + (r.n > 1 ? `<span class="times-n">×${r.n}</span>` : "")).join(brk);   // from the chords over the lyrics: a row per sung line
   const measures = [[]];
   sec.progression.forEach(c => { if (c === "|") measures.push([]); else measures[measures.length - 1].push(c); });
   if (!measures[measures.length - 1].length) measures.pop();
-  return measures.map((m, i) => m.map(chord).join("") +
+  return measures.map((m, i) => m.map(c => chord(c, Math.floor(i / 4))).join("") +
     (i + 1 === measures.length ? "" : (i + 1) % 4 === 0 ? brk : `<span class="bar"></span>`)).join("");
 }
 
@@ -2218,6 +2224,7 @@ function tick(now) {
     liveHighway(pos, s.playing, now);
     liveLyrics(pos, t.duration_ms);
     liveSection(pos);
+    mapRowNow(pos, t.duration_ms);
     liveChords(pos);
   }
   if (rh.on && s && s.track) liveRhythm(rhythmPos(s), s.playing);
@@ -2463,6 +2470,62 @@ function liveSection(pos) {
     }
     scheduleFit();
   }
+}
+
+/* The song map lights the line of chords being played (the owner, 2026-12-06: "highlight which line of chords is
+   active? It can be easy to lose track"). In a map made from the chords over the lyrics, that is the row of the
+   lyric line being sung (a row stays lit through a line with no chords of its own). In a map of measures, four to
+   a line, it is worked out from how far into the part the song is, the way the highway fills such a part. */
+function sheetRowAt(at, el) {
+  const L = lyrics, prog = el.querySelector(".prog"), idx = +prog.dataset.idx || 1;
+  if (!L || !L.lines || at < 0 || at >= L.lines.length) return -1;
+  let from = 0, cur = null;                           // the part's run of lines that holds this line (as sheetParts makes them)
+  for (let i = 0; i <= at; i++) { const l = L.lines[i]; if (l.s && l.s !== cur) { cur = l.s; from = i; } }
+  if (cur == null) return -1;
+  const rows = []; let mine = -1;
+  for (let i = from; i < L.lines.length; i++) {
+    const l = L.lines[i];
+    if (i > from && l.s && l.s !== cur) break;
+    if ((l.k === "l" || l.k === "c") && l.ch && l.ch.length) {
+      const chords = [].concat.apply([], l.ch.map(c => String(c[idx] || c[1]).split(" "))).filter(Boolean).join(" ");
+      if (!rows.length || rows[rows.length - 1] !== chords) rows.push(chords);
+    }
+    if (i === at) mine = rows.length - 1;
+  }
+  if (mine < 0) return rows.length ? 0 : -1;          // before the part's first chords: its first row is next
+  let k = rows.length;                                // a part sung twice running is shown once (sheetMap's `once`)
+  for (let n = 1; n <= rows.length / 2; n++) if (rows.length % n === 0 && rows.every((r, i) => r === rows[i % n])) { k = n; break; }
+  const shown = {}, want = rows[mine];
+  Array.from(prog.querySelectorAll(".c")).forEach(c => { shown[c.dataset.r] = (shown[c.dataset.r] ? shown[c.dataset.r] + " " : "") + c.dataset.c; });
+  if (shown[mine % k] === want) return mine % k;
+  const same = Object.keys(shown).filter(r => shown[r] === want);       // the map shows another round of this part: the row with these chords
+  return same.length ? +same[0] : -1;
+}
+function mapRowNow(pos, duration) {
+  const el = document.querySelector("#sections .section.live"), prog = el && el.querySelector(".prog");
+  let row = -1;
+  if (prog && +prog.dataset.rows) {
+    const ask = live.line + "|" + el.dataset.x + "|" + prog.dataset.idx;
+    if (live.mapAsk !== ask) { live.mapAsk = ask; live.mapAns = sheetRowAt(live.line, el); }
+    row = live.mapAns;
+  } else if (prog && +prog.dataset.bars > 4 && live.section >= 0 && timeline[live.section]) {
+    const a = state && state.arrangement, bars = +prog.dataset.bars, start = timeline[live.section].t;
+    const end = live.section + 1 < timeline.length ? timeline[live.section + 1].t : (duration || start + 20000);
+    const barMs = a && a.timing ? a.timing.beat_ms * a.timing.beats_per_bar : 2400;
+    const reps = Math.max(1, Math.round((end - start) / (bars * barMs))), fitted = (end - start) / (reps * bars);
+    const each = Math.abs(fitted / barMs - 1) < 0.06 ? fitted : barMs;
+    row = Math.floor((Math.floor(Math.max(0, pos - start) / each) % bars) / 4);
+  }
+  const key = el ? el.dataset.x + ":" + row : "";
+  if (key === live.mapRow) return;
+  live.mapRow = key;
+  Array.from(document.querySelectorAll("#sections .c.on")).forEach(c => c.classList.remove("on"));
+  Array.from(document.querySelectorAll("#sections .section.rowed")).forEach(sec => sec.classList.remove("rowed"));
+  if (!el || row < 0) return;
+  const lit = Array.from(prog.querySelectorAll('.c[data-r="' + row + '"]'));
+  if (!lit.length) return;
+  el.classList.add("rowed");
+  lit.forEach(c => c.classList.add("on"));
 }
 
 function liveChords(pos) {
