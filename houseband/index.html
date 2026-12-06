@@ -1387,7 +1387,7 @@
 
 </script>
 <script>
-const PAGE = "1b31518cf6";
+const PAGE = "2f67cddb13";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2338,6 +2338,31 @@ function heardWords(l, lineAt) {
   const nudge = songPref("lyrics_nudge_ms");
   return got.map(t => Math.max(lineAt, t + nudge));
 }
+/* The word under a chord lights at the moment the highway changes to that chord (lyrics.sync.chord_at, from
+   house_band/highway.py), so the two can't show a chord change at different times. The words between are slid along
+   with them. Only for lines whose word times are an estimate; heard words stay where they were heard. */
+function chordWords(l, at) {
+  const sy = lyrics && lyrics.sync, due = sy && sy.chord_at && l && l.t != null ? sy.chord_at[String(l.t)] : null, text = l && l.x || "";
+  if (!due || !l.ch || due.length !== l.ch.length || !at.length) return at;
+  const lead = text.length - text.replace(/^\s+/, "").length, shift = syncOffset() + songPref("lyrics_nudge_ms") * 0;
+  const pins = [];      // [word number, when]
+  l.ch.forEach((c, n) => {
+    const col = Math.max(0, Math.min(text.length, c[0] || 0)), before = text.slice(0, col).trim() ? text.slice(0, col).trim().split(/\s+/).length : 0;
+    const k = before - (col > 0 && col < text.length && !/\s/.test(text[col - 1]) && before ? 1 : 0);
+    if (k >= 0 && k < at.length && due[n] != null && (!pins.length || (k > pins[pins.length - 1][0] && due[n] + shift > pins[pins.length - 1][1]))) pins.push([k, due[n] + shift]);
+  });
+  if (!pins.length) return at;
+  const out = at.slice();
+  pins.forEach(([k, t], n) => {
+    out[k] = t;
+    const prev = n ? pins[n - 1] : null;
+    if (prev) for (let j = prev[0] + 1; j < k; j++) out[j] = prev[1] + (t - prev[1]) * (at[j] - at[prev[0]]) / Math.max(1, at[k] - at[prev[0]]);
+  });
+  const first = pins[0], last = pins[pins.length - 1];
+  for (let j = 0; j < first[0]; j++) out[j] = Math.min(first[1] - (first[0] - j) * 60, at[j] + (first[1] - at[first[0]]));
+  for (let j = last[0] + 1; j < at.length; j++) out[j] = Math.max(last[1] + (j - last[0]) * 60, at[j] + (last[1] - at[last[0]]));
+  return out;
+}
 const viewerWords = () => !state || state.viewer_words !== false;      // switched in the Developer tab ("Screens")
 const rhythmHeard = () => !!(lyrics && lyrics.sync && (lyrics.sync.beats || []).length);     // this song has been listened to: its beat is known
 // words light up one by one only on songs whose rhythm has been heard (the owner, 2026-12-05)
@@ -2354,7 +2379,7 @@ function lineWords(cur) {          // the line being sung has changed: find its 
     const b = sy.beats; let k = 0; while (k < b.length - 1 && b[k] < lineTimes[cur]) k++;
     const lo = Math.max(0, k - 4), hi = Math.min(b.length - 1, k + 4); if (hi > lo) beatHere = (b[hi] - b[lo]) / (hi - lo);
   }
-  live.wordAt = heardWords(l, lineTimes[cur]) || wordTimes(l.x, lineTimes[cur], next - lineTimes[cur], beatHere);
+  live.wordAt = heardWords(l, lineTimes[cur]) || chordWords(l, wordTimes(l.x, lineTimes[cur], next - lineTimes[cur], beatHere));
   live.wordEls = Array.from(lineEls[cur].querySelectorAll(".w"));
 }
 function liveWords(pos) {          // light the words sung so far (a handful of class changes a second: fine on the TV)
@@ -3182,7 +3207,7 @@ function liveRhythm(pos, playing) {
         const room = (nxt >= 0 ? lineTimes[nxt] : lineTimes[cur] + 5000) - lineTimes[cur];
         const real = heardWords(l, lineTimes[cur]);
         rh.wordsHeard = !!real;
-        rh.wordAt = real || wordTimes(rh.lineText, lineTimes[cur], room, rh.beats.length ? rh.beatMs : 450);
+        rh.wordAt = real || chordWords(l, wordTimes(rh.lineText, lineTimes[cur], room, rh.beats.length ? rh.beatMs : 450));
         $("rh-line").innerHTML = words.map(w => `<span>${esc(w)}</span>`).join(" ");
         rh.wordEls = Array.from($("rh-line").children);
       } else $("rh-line").textContent = cur >= 0 ? text(l) : "…";
