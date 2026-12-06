@@ -251,6 +251,9 @@
   .hw-track { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; will-change: transform; }
   .hw-block { position: absolute; top: 8px; bottom: 8px; border-radius: 10px; display: flex; align-items: center; padding-left: 10px; font-weight: 850; font-size: 24px; color: #160f08; white-space: nowrap; overflow: hidden; border-right: 3px solid var(--raised); }
   .hw-block span { display: inline-block; will-change: transform; }
+  .rh-hw { height: 56px; }
+  .rh-hw .hw-bar { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; mix-blend-mode: difference; opacity: .6; }      /* seen on a block and off it */
+  .rh-hw .hw-bar.beat { top: 0; bottom: 78%; width: 1px; margin-left: 0; opacity: .45; }
   .hw-past { position: absolute; left: 0; top: 0; bottom: 0; width: 18%; background: rgba(32, 27, 24, .6); }
   .hw-line { position: absolute; top: 0; bottom: 0; left: 18%; width: 4px; margin-left: -2px; background: var(--text); box-shadow: 0 0 12px var(--text); border-radius: 2px; }
 
@@ -652,6 +655,9 @@
         <div class="rh-chord" id="rh-chord-box"><div class="nm" id="rh-chord">–</div><div class="nx" id="rh-next"></div></div>
       </div>
       <div class="strum rh-strum" id="rh-strum"></div>
+      <!-- the chord highway, as the play-along screens would show it, with the heard bar lines behind it: here it shows
+           every heard line-up, also one that failed its check (the top line of the card says which) -->
+      <div class="highway rh-hw hidden" id="rh-highway"><div class="hw-track" id="rh-hw-track"></div><div class="hw-past"></div><div class="hw-line"></div></div>
     </div>
     <div class="rh-lyric needs-words" id="rh-lyric">
       <div class="rh-line" id="rh-line">–</div>
@@ -1364,7 +1370,7 @@
 
 </script>
 <script>
-const PAGE = "2799a95624";
+const PAGE = "ac2831508b";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2189,6 +2195,29 @@ function buildHighway() {
   });
   hwBlocks.forEach((b, i) => b.end = i + 1 < hwBlocks.length ? hwBlocks[i + 1].t : Math.min(end, b.t + 8000));
 }
+/* The same highway in the Developer tab's Rhythm card: the whole song drawn once (a few hundred blocks), slid by the
+   frame. Behind the chords, a line at every heard bar and a tick at every beat, so a change that lands off the bar
+   shows as off the line. */
+const RH_HW_MS = 7000;
+function rhHighway(pos) {
+  if (!rh.blocks.length) return;
+  const box = $("rh-highway"), track = $("rh-hw-track");
+  if (!rh.hwW) {
+    rh.hwW = box.clientWidth;
+    if (!rh.hwW) return;
+    const scale = rh.hwW / RH_HW_MS, colors = {}, lanes = document.body.classList.contains("rb") ? RB_COLORS : HW_COLORS;
+    const px = ms => (ms * scale).toFixed(1);
+    track.innerHTML = rh.blocks.map(b => {
+        if (!(b.name in colors)) colors[b.name] = lanes[Object.keys(colors).length % lanes.length];
+        return `<div class="hw-block" style="left:${px(b.t)}px;width:${Math.max(4, (b.end - b.t) * scale - 2).toFixed(1)}px;background:${colors[b.name]}"><span>${esc(b.name)}</span></div>`;
+      }).join("") +
+      rh.beats.map((t, i) => `<i class="hw-bar${mod(i - rh.phase, rh.bpb) ? " beat" : ""}" style="left:${px(t + rh.nudge)}px"></i>`).join("");
+    rh.hwAt = null;
+  }
+  const at = Math.round((rh.hwW * 0.18 - pos * rh.hwW / RH_HW_MS) * 2) / 2;
+  if (at !== rh.hwAt) { rh.hwAt = at; track.style.transform = `translateX(${at}px)`; }
+}
+window.addEventListener("resize", () => { if (typeof rh !== "undefined") rh.hwW = 0; });
 function liveHighway(pos, playing, now) {
   if (!hwBlocks.length) return;
   if (!hwWidth) { hwWidth = $("highway").clientWidth; hwBase = -1e9; if (!hwWidth) return; }
@@ -3028,6 +3057,8 @@ function renderRhythm() {
   });
   rh.blocks.forEach((b, i) => b.end = i + 1 < rh.blocks.length ? rh.blocks[i + 1].t : b.t + 8000);
   $("rh-chord-box").classList.toggle("hidden", !rh.blocks.length);
+  $("rh-highway").classList.toggle("hidden", !rh.blocks.length);
+  rh.hwW = 0;        // drawn at the next frame, when the card's width is known (rhHighway)
   let dots = ""; for (let n = 0; n < rh.bpb; n++) dots += `<span class="${n ? "" : "one"}">${n + 1}</span>`;
   $("rh-dots").innerHTML = dots;
   rh.slots = drawStrum($("rh-strum"), arrangement ? view(arrangement, mode).strum : null);
@@ -3085,6 +3116,7 @@ function liveRhythm(pos, playing) {
     const due = to == null ? "" : "in " + ((to - pos) / 1000).toFixed(1) + " s";
     if (due !== rh.due) { rh.due = due; $("rh-line-in").textContent = due; }
   }
+  rhHighway(pos);
   // the chord, changing exactly on its time
   let nowC = null, nextC = null;
   for (let k = 0; k < rh.blocks.length; k++) {
