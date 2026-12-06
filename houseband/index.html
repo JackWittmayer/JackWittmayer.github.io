@@ -687,6 +687,13 @@
       <button class="pill hidden" type="button" data-zero="bar_shift">reset</button>
       <span class="dev-msg" id="rh-bar-val"></span>
     </div>
+    <!-- Saying what you hear, without moving anything: tap on every "1" of the music, or every time the chord changes.
+         Each run is saved (kinds "ones" and "changes") with how far each tap is from what the screen has. -->
+    <div class="rh-row needs-beat"><span class="rh-k">What I hear</span>
+      <button class="rh-tap" id="rh-one" type="button" title="Key: 1">Tap on “1”</button>
+      <button class="rh-tap" id="rh-change" type="button" title="Key: C">Tap chord changes</button>
+      <span class="dev-msg" id="rh-mark-msg" style="flex: 1 1 12em">Tap along for a few bars. Nothing moves; it is saved for checking.</span>
+    </div>
     <div class="rh-row">
       <button class="rh-tap" id="rh-tap" type="button">Tap the beat</button>
       <button class="pill on heard-only" id="rh-tap-auto" type="button" title="Move the beat to fit the taps">Auto-fit</button>
@@ -779,6 +786,10 @@
     <div class="rh-row"><span class="rh-k">Lyrics</span>
       <button class="pill" id="scr-words" type="button">Words light up as they’re sung</button>
       <span class="dev-msg">the line is on its real time; the word within it is an estimate</span>
+    </div>
+    <div class="rh-row hidden" id="scr-speakers"><span class="rh-k">Plays on</span>
+      <button class="pill" type="button" data-speakers="away">Living room speakers</button><button class="pill" type="button" data-speakers="here">The Mac mini itself</button>
+      <span class="dev-msg">where “Play &amp; watch” plays. The Mac mini itself is the exact one for timing: the screen follows the very sound it plays.</span>
     </div>
     <div class="rh-row"><span class="rh-k">Rhythm</span>
       <button class="pill" id="scr-rhythm" type="button">Chord highway on play-along screens</button>
@@ -1370,7 +1381,7 @@
 
 </script>
 <script>
-const PAGE = "ac2831508b";
+const PAGE = "e512e71abe";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2664,6 +2675,9 @@ function renderDev() {
     `<div class="why">Nothing yet. Songs show up here once they have played for 20 seconds.</div>`;
   // screens
   $("scr-rhythm").classList.toggle("on", !!(d.settings && d.settings.viewer_rhythm));
+  const here = d.settings ? d.settings.speakers_here : null;      // null: one set of speakers only, nothing to choose
+  $("scr-speakers").classList.toggle("hidden", here == null);
+  document.querySelectorAll("#scr-speakers [data-speakers]").forEach(b => b.classList.toggle("on", (b.dataset.speakers === "here") === !!here));
   $("scr-words").classList.toggle("on", !(d.settings && d.settings.viewer_words === false));
   $("scr-sound").classList.toggle("on", !!(d.settings && d.settings.laptop_sound));
   document.querySelectorAll("#dev [data-look]").forEach(b => b.classList.toggle("on", (b.dataset.look === "classic") === (!!state && state.look === "classic")));
@@ -2803,6 +2817,12 @@ $("prio-go").addEventListener("click", async () => {
   } catch (e) { say.textContent = "Couldn’t reach the server."; }
   setTimeout(() => { delete say.dataset.hold; pollDev(); }, 8000);
 });
+document.querySelectorAll("#scr-speakers [data-speakers]").forEach(b => b.addEventListener("click", () => {
+  const here = b.dataset.speakers === "here";
+  document.querySelectorAll("#scr-speakers [data-speakers]").forEach(x => x.classList.toggle("on", (x.dataset.speakers === "here") === here));
+  if (devData) (devData.settings = devData.settings || {}).speakers_here = here;
+  post("/api/dev/setting", { name: "speakers_here", on: here }).then(pollDev).catch(() => devSay("Couldn’t reach the server."));
+}));
 $("scr-rhythm").addEventListener("click", () => setSetting("viewer_rhythm", !$("scr-rhythm").classList.contains("on"), $("scr-rhythm")));
 $("scr-words").addEventListener("click", () => setSetting("viewer_words", !$("scr-words").classList.contains("on"), $("scr-words")));
 $("scr-sound").addEventListener("click", () => setSetting("laptop_sound", !$("scr-sound").classList.contains("on"), $("scr-sound")));
@@ -2983,7 +3003,8 @@ if (location.hash === "#amp" && !isTV) setTimeout(() => { setTab("dev"); if (!am
    one on each new bar), the strum pattern with the stroke to play now lit, the chord, and the lyric line being
    sung, all exactly on their times (the play-along page lights things a little ahead, for reading). Plus ways to
    say what is off: move the beat or the lyrics by ear, tap along, one-tap verdicts and notes. */
-const SPEAKERS = "House Band speakers";
+const SPEAKERS = "House Band speakers", SPEAKERS_HERE = "House Band Mac mini";      // loafserver's, and the Mac mini's own
+const onSpeakers = device => device === SPEAKERS || device === SPEAKERS_HERE;
 const rh = { on: false, key: null, beats: [], blocks: [], wordAt: [], wordEls: [], word: -2, bpb: 4, phase: 0, nudge: 0, beatMs: 500, slots: 0, dotEls: [], slotEls: [],
              i: -2, alive: null, slot: -2, line: -2, bar: "", due: "", chord: undefined, nowChord: null, lineText: "", lastPos: 0, lastAt: 0 };
 const clickHere = { on: false, ctx: null, next: -1 };
@@ -3024,13 +3045,13 @@ function renderRhythm() {
     : row && row.error ? row.error : tap ? "This beat is from your taps." : "No beat for this song yet. Tap along to give it one for now.";
   $("rh-none").classList.toggle("hidden", !why);
   $("rh-none-text").textContent = why;
-  const act = !why || busy ? "" : s.playing && t.device === SPEAKERS && !grid ? "restart" : "hear";
+  const act = !why || busy ? "" : s.playing && onSpeakers(t.device) && !grid ? "restart" : "hear";
   $("rh-none-act").classList.toggle("hidden", !act);
   $("rh-none-act").textContent = grid ? "Play it again to re-measure" : act === "restart" ? "Start it over to hear it" : "Play it here to hear it";
   if (performance.now() - clickTouched > 6000 && devData) serverClick = !!devData.click;
   $("rh-click-here").classList.toggle("on", clickHere.on);
   $("rh-click-server").classList.toggle("on", serverClick);
-  const elsewhere = serverClick && !!grid && !(s.playing && t.device === SPEAKERS);
+  const elsewhere = serverClick && !!grid && !(s.playing && onSpeakers(t.device));
   if (!$("rh-click-msg").dataset.hold) $("rh-click-msg").textContent = elsewhere ? "only ticks when the song is on the server’s speakers" : "";
   $("rh-play-there").classList.toggle("hidden", !elsewhere);
 
@@ -3343,12 +3364,63 @@ function saveTaps(undone) {
     setSongPref("sync_offset_ms", rh.nudge, "taps");
 }
 function endTapRun() { saveTaps(); taps = []; tapRun = null; }
+
+/* "What I hear": taps on the music's own "1"s, or on its chord changes, measured against what the screen has and
+   saved as they are. Nothing on screen is moved by them. A run ends four seconds after its last tap. */
+let marks = null, markTimer = null;
+function markTap(kind, stamp) {
+  if (!rh.on || !state || !state.playing || !state.track || !rh.beats.length) return;
+  if (kind === "changes" && !rh.blocks.length) { $("rh-mark-msg").textContent = "No chords are lined up on this song."; return; }
+  if (marks && (marks.kind !== kind || marks.id !== state.track.id)) saveMarks();
+  if (!marks) marks = { kind, id: state.track.id, list: [], nudge: rh.nudge, trim: clockTrim, bpb: rh.bpb, phase: rh.phase };
+  const p = clock.base + (stamp - clock.at) + offsetMs, pos = p + clockTrim;      // the song as this page's clock has it
+  const near = beatNear(pos - rh.nudge);
+  if (!near) return;
+  const row = { p: Math.round(p), beat: near.j, count: mod(near.j - rh.phase, rh.bpb) + 1, ms: Math.round(near.d), gap: near.gap };
+  if (kind === "changes") {      // the screen's nearest chord change
+    let best = null; rh.blocks.forEach(b => { if (best == null || Math.abs(b.t - pos) < Math.abs(best.t - pos)) best = b; });
+    row.chord = best.name; row.from_change_ms = Math.round(pos - best.t);
+  } else {                       // the screen's nearest "1": so many beats away, and the ms left over
+    let k = row.count - 1; if (k > rh.bpb / 2) k -= rh.bpb;
+    row.beats_from_one = k; row.from_one_ms = Math.round(k * near.gap + near.d);
+  }
+  marks.list.push(row);
+  flash($(kind === "ones" ? "rh-one" : "rh-change"), "#6f6259", 140);
+  const n = marks.list.length, ms = Math.round(middle(marks.list.map(r => kind === "ones" ? r.from_one_ms : r.from_change_ms)));
+  const beats = (ms / rh.beatMs).toFixed(1).replace(/\.0$/, "").replace(/^-/, "");
+  const what = kind === "ones" ? "“1”" : "chord change";
+  $("rh-mark-msg").textContent = n < 3 ? `${n} tap${n === 1 ? "" : "s"}…` :
+    Math.abs(ms) < 60 ? `${n} taps: on the screen’s ${what} (${ms >= 0 ? "+" : "−"}${Math.abs(ms)} ms).` :
+    `${n} taps: you hear the ${what} ${Math.abs(ms)} ms ${ms > 0 ? "after" : "before"} the screen’s (${beats} beat${beats === "1" ? "" : "s"}): the screen is ${ms > 0 ? "early" : "late"}.`;
+  clearTimeout(markTimer); markTimer = setTimeout(saveMarks, 4000);
+}
+function saveMarks() {
+  clearTimeout(markTimer);
+  const run = marks; marks = null;
+  if (!run || run.list.length < 2) return;
+  const ones = run.kind === "ones", values = run.list.map(r => ones ? r.from_one_ms : r.from_change_ms), mid = middle(values);
+  sendFeedback(run.kind, "", {
+    count: run.list.length, median_ms: Math.round(mid), spread_ms: Math.round(middle(values.map(v => Math.abs(v - mid)))),
+    beat_ms: Math.round(rh.beatMs), beats_per_bar: run.bpb, phase: run.phase, offset_ms: run.nudge, clock_trim_ms: Math.round(run.trim),
+    clock: state.clock === "player" ? "player" : "spotify", lock: state.lock || null,
+    means: "positive = the tap came AFTER what the screen has, so the screen is early",
+    taps_are: ones ? "[song position on the page's clock (ms), nearest heard beat (number), its count in the screen's bar, ms after that beat, ms after the screen's nearest 1]"
+                   : "[song position on the page's clock (ms), nearest heard beat (number), its count in the screen's bar, ms after that beat, ms after the screen's nearest chord change, that chord]",
+    taps: run.list.map(r => ones ? [r.p, r.beat, r.count, r.ms, r.from_one_ms] : [r.p, r.beat, r.count, r.ms, r.from_change_ms, r.chord]),
+  }, true, run.id).then(ok => { if (ok) $("rh-mark-msg").textContent += " Saved."; });
+}
+$("rh-one").addEventListener("pointerdown", e => { e.preventDefault(); markTap("ones", e.timeStamp); });
+$("rh-change").addEventListener("pointerdown", e => { e.preventDefault(); markTap("changes", e.timeStamp); });
+document.addEventListener("keydown", e => {
+  if ((e.code !== "Digit1" && e.code !== "KeyC") || e.repeat || e.metaKey || e.ctrlKey || e.altKey || !devOpen || !rh.on || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  e.preventDefault(); markTap(e.code === "Digit1" ? "ones" : "changes", e.timeStamp);
+});
 $("rh-tap").addEventListener("pointerdown", e => { e.preventDefault(); tapBeat(e.timeStamp); });
 document.addEventListener("keydown", e => {
   if (e.code !== "Space" || e.repeat || !devOpen || !rh.on || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   e.preventDefault(); tapBeat(e.timeStamp);
 });
-window.addEventListener("pagehide", () => { saveTaps(); saveTapped(); });
+window.addEventListener("pagehide", () => { saveTaps(); saveTapped(); saveMarks(); });
 $("rh-tap-use").addEventListener("click", () => { if (tapRun && tapFix) { moveToTaps(tapFix); saveTaps(); drawTaps(); } });
 $("rh-tap-undo").addEventListener("click", () => {
   if (!tapRun || !tapRun.moved) return;
