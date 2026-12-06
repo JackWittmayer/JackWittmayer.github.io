@@ -789,7 +789,7 @@
     </div>
     <div class="rh-row hidden" id="scr-speakers"><span class="rh-k">Plays on</span>
       <button class="pill" type="button" data-speakers="away">Living room speakers</button><button class="pill" type="button" data-speakers="here">The Mac mini itself</button>
-      <span class="dev-msg">where “Play &amp; watch” plays. The Mac mini itself is the exact one for timing: the screen follows the very sound it plays.</span>
+      <span class="dev-msg" id="scr-speakers-msg">pressing one moves the song there (from its start). The Mac mini itself is the exact one for timing.</span>
     </div>
     <div class="rh-row"><span class="rh-k">Rhythm</span>
       <button class="pill" id="scr-rhythm" type="button">Chord highway on play-along screens</button>
@@ -1381,7 +1381,7 @@
 
 </script>
 <script>
-const PAGE = "e512e71abe";
+const PAGE = "d79f28efa9";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1448,8 +1448,24 @@ let userScrolledAt = -1e9, lineChangedAt = 0;
 /* ---------- playback clock: smooth between polls, jump on seeks ---------- */
 function rawPos() { return clock.playing ? clock.base + (performance.now() - clock.at) : clock.base; }
 function songPos() { return rawPos() + clockTrim; }
+/* When this very window makes the sound (its own Spotify player: the laptop and the website), the player itself says
+   where the song is, to a few ms. That beats Spotify's reported position (0.1 to 0.3 s out), which is then ignored. */
+let ownClock = { id: null, at: 0 };
+function ownClockTake(st) {
+  const cur = st && st.track_window && st.track_window.current_track, t = state && state.track;
+  if (!cur || !t || (cur.id !== t.id && !(cur.linked_from && cur.linked_from.id === t.id) && !(cur.name === t.title && Math.abs(st.duration - t.duration_ms) < 3000))) return;
+  if (st.paused || st.loading) { ownClock.id = null; return; }
+  const now = performance.now(), at = now - Math.max(0, Math.min(2000, Date.now() - st.timestamp)), sample = st.position + (now - at);
+  const fresh = ownClock.id !== t.id || clock.id !== t.id || !clock.playing || Math.abs(sample - rawPos()) > 250;
+  ownClock = { id: t.id, at: now };
+  if (fresh) { clock = { base: sample, at: now, playing: true, id: t.id }; clockTrim = 0; }
+  else { const c = rawPos(); clock = { base: c + (sample - c) * 0.3, at: now, playing: true, id: t.id }; }
+}
+const ownClockOn = id => ownClock.id === id && performance.now() - ownClock.at < 4000;
+setInterval(() => { if (laptop.player && laptop.player.getCurrentState && state && state.playing) laptop.player.getCurrentState().then(ownClockTake).catch(() => {}); }, 1000);
 function updateClock(s, sentAt, gotAt) {
   const t = s.track; if (!t) return;
+  if (s.playing && ownClockOn(t.id)) return;      // this window's own player is the clock
   const same = clock.id === t.id && s.playing && clock.playing;
   if (same && gotAt - sentAt > 1500) return;      // slow reply: its timing is too vague to trust
   const sample = t.progress_ms + (s.playing ? (s.server_time - t.fetched_at) * 1000 + (gotAt - sentAt) / 2 : 0);
@@ -1996,6 +2012,7 @@ function laptopPlayer() {
     ["initialization_error", "authentication_error", "account_error", "playback_error"].forEach(kind =>
       player.addListener(kind, e => laptopSay("Spotify player: " + ((e && e.message) || kind))));
     player.addListener("autoplay_failed", () => laptopSay("Click Start so this window may play"));
+    player.addListener("player_state_changed", st => ownClockTake(st));
     player.connect();
     laptop.player = player;
     if (laptop.started && player.activateElement) player.activateElement();
@@ -2821,7 +2838,13 @@ document.querySelectorAll("#scr-speakers [data-speakers]").forEach(b => b.addEve
   const here = b.dataset.speakers === "here";
   document.querySelectorAll("#scr-speakers [data-speakers]").forEach(x => x.classList.toggle("on", (x.dataset.speakers === "here") === here));
   if (devData) (devData.settings = devData.settings || {}).speakers_here = here;
-  post("/api/dev/setting", { name: "speakers_here", on: here }).then(pollDev).catch(() => devSay("Couldn’t reach the server."));
+  // Pressing it moves the song that is playing over there too (from its start), not only the next "Play & watch".
+  const say = $("scr-speakers-msg"), where = here ? "the Mac mini" : "the living room speakers", id = state && state.playing && state.track ? state.track.id : null;
+  post("/api/dev/setting", { name: "speakers_here", on: here }).then(() => {
+    if (!id) { say.textContent = `“Play & watch” now plays on ${where}.`; return pollDev(); }
+    say.textContent = `Starting this song on ${where}…`;
+    return post("/api/dev/play", { id }).then(r => { say.textContent = r.ok ? `Playing on ${where}.` : "Couldn’t start it there: " + r.error; pollDev(); });
+  }).catch(() => { say.textContent = "Couldn’t reach the server."; });
 }));
 $("scr-rhythm").addEventListener("click", () => setSetting("viewer_rhythm", !$("scr-rhythm").classList.contains("on"), $("scr-rhythm")));
 $("scr-words").addEventListener("click", () => setSetting("viewer_words", !$("scr-words").classList.contains("on"), $("scr-words")));
@@ -3402,7 +3425,7 @@ function saveMarks() {
   sendFeedback(run.kind, "", {
     count: run.list.length, median_ms: Math.round(mid), spread_ms: Math.round(middle(values.map(v => Math.abs(v - mid)))),
     beat_ms: Math.round(rh.beatMs), beats_per_bar: run.bpb, phase: run.phase, offset_ms: run.nudge, clock_trim_ms: Math.round(run.trim),
-    clock: state.clock === "player" ? "player" : "spotify", lock: state.lock || null,
+    clock: state.clock === "player" ? "player" : ownClockOn(run.id) ? "this window's own player" : "spotify", lock: state.lock || null,
     means: "positive = the tap came AFTER what the screen has, so the screen is early",
     taps_are: ones ? "[song position on the page's clock (ms), nearest heard beat (number), its count in the screen's bar, ms after that beat, ms after the screen's nearest 1]"
                    : "[song position on the page's clock (ms), nearest heard beat (number), its count in the screen's bar, ms after that beat, ms after the screen's nearest chord change, that chord]",
