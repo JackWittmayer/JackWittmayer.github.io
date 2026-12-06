@@ -1428,7 +1428,7 @@
 
 </script>
 <script>
-const PAGE = "fa2ce14d60";
+const PAGE = "e3efa29771";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1675,10 +1675,23 @@ function view(a, mode) {
   const v = mode === "real" && R ? { chords: R.chords, sections: sheetMap(3) || R.sections, strum: a.strum, capo: R.capo, idx: 3 }
     : mode === "power" && a.power ? { chords: a.power.chords, sections: sheetMap(2) || a.power.sections, strum: a.power.strum, capo: 0, idx: 2 }
     : { chords: a.chords, sections: sheetMap(1) || a.sections, strum: a.strum, capo: a.capo, idx: 1 };
-  // the chord model's chords are the ones shown for this song (Developer → Rhythm → Chords from): its shapes too
-  const own = lyrics && lyrics.shapes && lyrics.shapes[v.idx];
+  // One source for every part of the screen (the owner, 2026-12-06: "have the chords for all parts of the screen
+  // use the same data source so they aren't different"): the chords over the lyric lines. The highway is laid from
+  // those lines by the server, the song map is made from them (sheetMap), and the shapes shown are theirs too:
+  // the arrangement's own list (made separately, simplified) is only used for a song whose lyrics carry no chords.
+  const own = (lyrics && lyrics.shapes && lyrics.shapes[v.idx]) || lineShapes(v);
   if (own && own.length) v.chords = own;
   return v;
+}
+function lineShapes(v) {
+  const L = lyrics; if (!L || !L.lines) return null;
+  const count = {}, first = {}; let n = 0;
+  L.lines.forEach(l => { if ((l.k === "l" || l.k === "c") && l.ch) l.ch.forEach(c => String(c[v.idx] || c[1] || "").split(" ").forEach(name => {
+    if (!name) return; count[name] = (count[name] || 0) + (l.n || 1); if (!(name in first)) first[name] = n++; })); });
+  const names = Object.keys(count); if (!names.length) return null;
+  const known = {}; (v.chords || []).forEach(c => known[c.name] = c);
+  return names.sort((p, q) => count[q] - count[p]).slice(0, 14).sort((p, q) => first[p] - first[q]).map(name => known[name] ||
+    { name: name, frets: guitarShape(name), sounds_as: v.capo ? transposeChord(name, v.capo) : name, easy: SHAPE_TABLE.easy.indexOf(name) >= 0 });
 }
 /* The song map must say what the chords over the lyrics say (the owner, 2026-12-05: "song map shows different chords
    from what's above lyrics"). So when the lyrics carry a chord sheet's chords, the map is made from those very
@@ -1689,6 +1702,7 @@ function sheetParts(idx) {
   /* Every time a part comes round in the lyrics, with its rows of chords: [{raw: "Verse 3", name: "Verse", rows, at: [line numbers]}] */
   const L = lyrics, runs = []; let cur = null, run = null;
   L.lines.forEach((l, i) => {
+    if (!run && !l.s && (l.k === "l" || l.k === "c") && l.ch && l.ch.length) runs.push(run = { raw: "Song", name: "Song", rows: [], at: [] });      // no part names: one part
     if (l.s && l.s !== cur) {
       cur = l.s;
       runs.push(run = { raw: String(l.s), name: String(l.s).replace(/\s*\d+\s*$/, "").trim() || String(l.s), rows: [], at: [] });      // "Verse 2" plays like "Verse"
@@ -1706,7 +1720,7 @@ function sheetParts(idx) {
    an interlude played backwards: Kryptonite, the owner 2026-12-06) is a part of its own, under its own name. */
 function sheetMap(idx) {
   const L = lyrics;
-  if (!L || !L.chords_from || !L.lines) return null;
+  if (!L || !L.lines) return null;
   const parts = [], names = {};
   const shape = rows => rows.map(r => r.c.join(" ")).join("|");
   const once = rows => {      // a part sung twice running (two choruses back to back) is that part, twice: keep one time through
@@ -1813,6 +1827,7 @@ function renderSheet(a, mode) {
   });
   chordDict = {};
   a.chords.concat(a.power ? a.power.chords : [], R ? R.chords : [], [].concat.apply([], ((lyrics && lyrics.shapes) || []).filter(Boolean))).forEach(c => chordDict[c.name] = c);
+  (v.chords || []).forEach(c => { if (!chordDict[c.name]) chordDict[c.name] = c; });
 
   const tm = a.timing || { bpm: a.bpm || 90, beats_per_bar: 4 };
   const slots = (v.strum && v.strum.slots) || [];
@@ -2478,10 +2493,11 @@ function liveSection(pos) {
    a line, it is worked out from how far into the part the song is, the way the highway fills such a part. */
 function sheetRowAt(at, el) {
   const L = lyrics, prog = el.querySelector(".prog"), idx = +prog.dataset.idx || 1;
-  if (!L || !L.lines || at < 0 || at >= L.lines.length) return -1;
+  const none = { el: el, row: -1 };
+  if (!L || !L.lines || at < 0 || at >= L.lines.length) return none;
   let from = 0, cur = null;                           // the part's run of lines that holds this line (as sheetParts makes them)
   for (let i = 0; i <= at; i++) { const l = L.lines[i]; if (l.s && l.s !== cur) { cur = l.s; from = i; } }
-  if (cur == null) return -1;
+  if (cur == null) return none;
   const rows = []; let mine = -1;
   for (let i = from; i < L.lines.length; i++) {
     const l = L.lines[i];
@@ -2492,22 +2508,32 @@ function sheetRowAt(at, el) {
     }
     if (i === at) mine = rows.length - 1;
   }
-  if (mine < 0) return rows.length ? 0 : -1;          // before the part's first chords: its first row is next
+  if (!rows.length) return none;
+  if (mine < 0) mine = 0;                             // before the part's first chords: its first row is next
   let k = rows.length;                                // a part sung twice running is shown once (sheetMap's `once`)
   for (let n = 1; n <= rows.length / 2; n++) if (rows.length % n === 0 && rows.every((r, i) => r === rows[i % n])) { k = n; break; }
-  const shown = {}, want = rows[mine];
-  Array.from(prog.querySelectorAll(".c")).forEach(c => { shown[c.dataset.r] = (shown[c.dataset.r] ? shown[c.dataset.r] + " " : "") + c.dataset.c; });
-  if (shown[mine % k] === want) return mine % k;
-  const same = Object.keys(shown).filter(r => shown[r] === want);       // the map shows another round of this part: the row with these chords
-  return same.length ? +same[0] : -1;
+  const rowsOf = sec => { const shown = []; Array.from(sec.querySelectorAll(".prog .c")).forEach(c => { const r = +c.dataset.r; shown[r] = (shown[r] ? shown[r] + " " : "") + c.dataset.c; }); return shown; };
+  // A sheet can use one name for parts with different chords (three unlike "Chorus"es: the map then has "Chorus",
+  // "Chorus (2)", "Chorus (3)"). The entry that holds these very rows is the one being played, whichever was lit.
+  const once = rows.slice(0, k).join("|"), named = Array.from($("sections").children).filter(sec => sec.dataset.n === el.dataset.n);
+  const whole = [el].concat(named).find(sec => +sec.querySelector(".prog").dataset.rows && rowsOf(sec).join("|") === once);
+  if (whole) return { el: whole, row: mine % k };
+  const shown = rowsOf(el), same = shown.indexOf(rows[mine]);          // no entry is this round exactly: the row with these chords
+  return { el: el, row: same };
 }
 function mapRowNow(pos, duration) {
-  const el = document.querySelector("#sections .section.live"), prog = el && el.querySelector(".prog");
+  let el = document.querySelector("#sections .section.live"), prog = el && el.querySelector(".prog");
   let row = -1;
   if (prog && +prog.dataset.rows) {
     const ask = live.line + "|" + el.dataset.x + "|" + prog.dataset.idx;
     if (live.mapAsk !== ask) { live.mapAsk = ask; live.mapAns = sheetRowAt(live.line, el); }
-    row = live.mapAns;
+    row = live.mapAns.row;
+    if (live.mapAns.el !== el && live.mapAns.el.parentNode) {          // the part's other entry is the one being played: light that one
+      el.classList.remove("live"); el = live.mapAns.el; prog = el.querySelector(".prog");
+      el.classList.add("live"); el.classList.remove("upnext");
+      live.mapAsk = live.line + "|" + el.dataset.x + "|" + prog.dataset.idx;
+      if (isTV) scheduleFit();
+    }
   } else if (prog && +prog.dataset.bars > 4 && live.section >= 0 && timeline[live.section]) {
     const a = state && state.arrangement, bars = +prog.dataset.bars, start = timeline[live.section].t;
     const end = live.section + 1 < timeline.length ? timeline[live.section + 1].t : (duration || start + 20000);
