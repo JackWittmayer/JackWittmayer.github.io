@@ -687,12 +687,12 @@
       <button class="pill hidden" type="button" data-zero="bar_shift">reset</button>
       <span class="dev-msg" id="rh-bar-val"></span>
     </div>
-    <!-- Saying what you hear, without moving anything: tap on every "1" of the music, or every time the chord changes.
+    <!-- Saying what you hear: tap on every "1" of the music (moves the song to fit, with Auto-fit on), or every time the chord changes (measures only).
          Each run is saved (kinds "ones" and "changes") with how far each tap is from what the screen has. -->
     <div class="rh-row needs-beat"><span class="rh-k">What I hear</span>
       <button class="rh-tap" id="rh-one" type="button" title="Key: 1">Tap on “1”</button>
       <button class="rh-tap" id="rh-change" type="button" title="Key: C">Tap chord changes</button>
-      <span class="dev-msg" id="rh-mark-msg" style="flex: 1 1 12em">Tap along for a few bars. Nothing moves; it is saved for checking.</span>
+      <span class="dev-msg" id="rh-mark-msg" style="flex: 1 1 12em">Tap “1” for a few bars: the song moves to fit (when Auto-fit is on). Chord-change taps only measure.</span>
     </div>
     <div class="rh-row">
       <button class="rh-tap" id="rh-tap" type="button">Tap the beat</button>
@@ -1381,7 +1381,7 @@
 
 </script>
 <script>
-const PAGE = "d79f28efa9";
+const PAGE = "6ea50cd094";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -3395,7 +3395,9 @@ function markTap(kind, stamp) {
   if (!rh.on || !state || !state.playing || !state.track || !rh.beats.length) return;
   if (kind === "changes" && !rh.blocks.length) { $("rh-mark-msg").textContent = "No chords are lined up on this song."; return; }
   if (marks && (marks.kind !== kind || marks.id !== state.track.id)) saveMarks();
-  if (!marks) marks = { kind, id: state.track.id, list: [], nudge: rh.nudge, trim: clockTrim, bpb: rh.bpb, phase: rh.phase };
+  if (!marks) marks = { kind, id: state.track.id, list: [], nudge: rh.nudge, trim: clockTrim, bpb: rh.bpb, phase: rh.phase,
+                        exact: state.clock === "player", auto: kind === "ones" && tapAuto, moved: 0 };
+  const exact = marks.exact, movedNow = () => exact ? rh.nudge - marks.nudge : marks.trim - clockTrim;      // how far the screen has been moved in this run
   const p = clock.base + (stamp - clock.at) + offsetMs, pos = p + clockTrim;      // the song as this page's clock has it
   const near = beatNear(pos - rh.nudge);
   if (!near) return;
@@ -3407,13 +3409,28 @@ function markTap(kind, stamp) {
     let k = row.count - 1; if (k > rh.bpb / 2) k -= rh.bpb;
     row.beats_from_one = k; row.from_one_ms = Math.round(k * near.gap + near.d);
   }
-  marks.list.push(row);
+  row.moved = movedNow(); marks.list.push(row);
   flash($(kind === "ones" ? "rh-one" : "rh-change"), "#6f6259", 140);
-  const n = marks.list.length, ms = Math.round(middle(marks.list.map(r => kind === "ones" ? r.from_one_ms : r.from_change_ms)));
+  // Each tap as it stands against the screen NOW (the screen may have been moved since that tap)
+  const left = r => (kind === "ones" ? r.from_one_ms : r.from_change_ms) - (movedNow() - r.moved);
+  let n = marks.list.length, ms = Math.round(middle(marks.list.slice(-6).map(left)));
+  // Like the space bar's Auto-fit, but to the "1": four steady taps move the song's beat, chords and bar line by
+  // what the taps say, whole beats included. Saved for this song on the exact clock; this play only otherwise.
+  if (marks.auto && n >= 4 && Math.abs(ms) >= 10) {
+    const last = marks.list.slice(-6).map(left), steady = middle(last.map(v => Math.abs(v - ms))) < 70;
+    if (steady) {
+      if (exact) setSongPref("sync_offset_ms", Math.max(-3000, Math.min(3000, rh.nudge + ms)), "taps on 1");
+      else { clockTrim -= ms; renderRhythm(); }
+      marks.moved += ms;
+      $("rh-mark-msg").textContent = `${n} taps: moved the song ${Math.abs(ms)} ms ${ms > 0 ? "later" : "earlier"} to fit your “1” (${exact ? "saved for this song" : "this play only: this screen is on Spotify’s rough clock"}). Keep tapping to check.`;
+      clearTimeout(markTimer); markTimer = setTimeout(saveMarks, 4000);
+      return;
+    }
+  }
   const beats = (ms / rh.beatMs).toFixed(1).replace(/\.0$/, "").replace(/^-/, "");
   const what = kind === "ones" ? "“1”" : "chord change";
   $("rh-mark-msg").textContent = n < 3 ? `${n} tap${n === 1 ? "" : "s"}…` :
-    Math.abs(ms) < 60 ? `${n} taps: on the screen’s ${what} (${ms >= 0 ? "+" : "−"}${Math.abs(ms)} ms).` :
+    Math.abs(ms) < 60 ? `${n} taps: on the screen’s ${what} (${ms >= 0 ? "+" : "−"}${Math.abs(ms)} ms).${marks.moved ? ` Moved ${Math.abs(marks.moved)} ms ${marks.moved > 0 ? "later" : "earlier"} in all.` : ""}` :
     `${n} taps: you hear the ${what} ${Math.abs(ms)} ms ${ms > 0 ? "after" : "before"} the screen’s (${beats} beat${beats === "1" ? "" : "s"}): the screen is ${ms > 0 ? "early" : "late"}.`;
   clearTimeout(markTimer); markTimer = setTimeout(saveMarks, 4000);
 }
@@ -3423,7 +3440,8 @@ function saveMarks() {
   if (!run || run.list.length < 2) return;
   const ones = run.kind === "ones", values = run.list.map(r => ones ? r.from_one_ms : r.from_change_ms), mid = middle(values);
   sendFeedback(run.kind, "", {
-    count: run.list.length, median_ms: Math.round(mid), spread_ms: Math.round(middle(values.map(v => Math.abs(v - mid)))),
+    count: run.list.length, auto: !!run.auto, moved_ms: run.moved, moved: !run.moved ? null : run.exact ? "this song's beat (saved)" : "this page's clock, this play only",
+    median_ms: Math.round(mid), spread_ms: Math.round(middle(values.map(v => Math.abs(v - mid)))),
     beat_ms: Math.round(rh.beatMs), beats_per_bar: run.bpb, phase: run.phase, offset_ms: run.nudge, clock_trim_ms: Math.round(run.trim),
     clock: state.clock === "player" ? "player" : ownClockOn(run.id) ? "this window's own player" : "spotify", lock: state.lock || null,
     means: "positive = the tap came AFTER what the screen has, so the screen is early",
