@@ -661,6 +661,25 @@
   body.rb:not(.tv) .ly { font-size: 16px; word-spacing: .05em; }
   body.rb.tv .ly { color: #f4efdc; font-size: 1.95vw; }      /* the lyric face is wider than the plain one: a little smaller, so lines wrap about as often */
   body.rb.tv .ly.gap { font-size: 1.4vw; }
+  /* The lyrics are set like a chord sheet (the owner, 2026-12-06: "make the lyrics section look more like ultimate guitar.
+     I find this easier to follow in terms of rhythm"): one fixed-width face, so a chord stands exactly over the letter it
+     changes on; each chord a small tag; a row of chords with no words written as bars, | G | % | Em | % |, where % is
+     "the same again". Both looks. */
+  .ly, body.rb .ly { font-family: "SF Mono", ui-monospace, Menlo, "Roboto Mono", "DejaVu Sans Mono", Consolas, "Liberation Mono", monospace; font-weight: 400; letter-spacing: 0; word-spacing: 0; line-height: 1.3; }
+  .ly.cur, body.rb .ly.cur { font-weight: 700; }
+  body:not(.tv) .ly, body.rb:not(.tv) .ly { font-size: 14px; word-spacing: 0; }
+  body.tv .ly, body.rb.tv .ly { font-size: 1.8vw; }
+  .seg .c, body.rb .seg .c { display: table; margin: 0 .3em .12em -.3em; padding: 0 .3em; border-radius: .25em; background: rgba(255, 255, 255, .13); color: var(--accent); font-weight: 700; font-size: .92em; line-height: 1.25; text-shadow: none; }
+  .ly.cur .seg .c { background: rgba(255, 255, 255, .22); }
+  .ly:not(.one) .seg { white-space: pre-wrap; max-width: 100%; }
+  .ly .mgrid { grid-gap: 0; }
+  .ly .m, body.rb .ly .m, body.rb.tv .ly .m { background: none; box-shadow: none; border-radius: 0; border-left: 2px solid var(--faint); padding: .1em .45em; }
+  .ly .m:nth-child(4n), .ly .m:last-child { border-right: 2px solid var(--faint); }
+  .ly.crow .m .c, body.rb .ly.crow .m .c { justify-self: start; flex: none; padding: 0 .3em; border-radius: .25em; background: rgba(255, 255, 255, .13); box-shadow: none; text-align: left; font-weight: 700; font-size: .92em; line-height: 1.25; text-shadow: none; overflow: visible; }
+  .ly.crow .m.m3 .c { font-size: .7em; padding: 0 .15em; }
+  .ly .m .hold { justify-self: start; text-align: left; padding: 0 .3em; font-weight: 400; font-size: .92em; line-height: 1.25; color: var(--dim); }
+  .ly .m .bt { display: none; }
+  .ly.gap .c { padding: 0 .3em; border-radius: .25em; background: rgba(255, 255, 255, .13); font-weight: 700; }
   body.rb.tv .ly.past { color: #2f8f80; }
   body.rb.tv .ly.cur { color: #fff; }
   body.rb .highway { border-radius: 0; background: linear-gradient(180deg, #08090b, #1c1f25 50%, #08090b); box-shadow: inset 0 0 0 1px #4a505d, inset 0 2px 0 #000; }
@@ -1494,7 +1513,7 @@
 
 </script>
 <script>
-const PAGE = "4c7715b8c3";
+const PAGE = "f5bda733bc";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2014,16 +2033,17 @@ function measuresHTML(r, chord, name) {
     got.bars.map((m, b) => {
       const starts = got.beats[b];
       const cell = m.length ? m.map((c, j) => span(chord(c), j ? starts[j] : 0, j + 1 < m.length ? starts[j + 1] : got.bpb)).join("") + ticks(starts)
-        : span(`<span class="hold">${esc(name(held))}</span>`, 0, got.bpb) + ticks([]);
+        : span(`<span class="hold">${esc(name(held)) || "&nbsp;"}</span>`, 0, got.bpb) + ticks([]);
       if (m.length) held = m[m.length - 1];
-      return `<span class="m${m.length === 2 ? " m2" : m.length > 2 ? " m3" : ""}" style="grid-template-columns: repeat(${got.bpb}, minmax(0, 1fr))">${cell}</span>`; }).join("") +
+      const long = m.some(c => chord(c).replace(/<[^>]+>/g, "").length >= 4) ? 1 : 0, small = Math.min(2, (m.length > 2 ? 2 : m.length === 2 ? 1 : 0) + long);      // a long name (Cadd9) is set smaller too
+      return `<span class="m${small === 1 ? " m2" : small === 2 ? " m3" : ""}" style="grid-template-columns: repeat(${got.bpb}, minmax(0, 1fr))">${cell}</span>`; }).join("") +
     `</div><span class="times-n">${r.n > 1 ? "×" + r.n : ""}</span></div>`;
 }
 // A part's chords in the song map: four measures to a line (the owner, 2026-12-05), a bar line between measures.
 // Every chord carries the number of its line (data-r) and its plain name (data-c), so the line being played can be lit (mapRowNow).
 function progHTML(sec, name) {
   const chord = (c, r) => `<span class="c" data-r="${r}" data-c="${esc(c)}">${esc(name(c))}</span>`, brk = `<span class="brk"></span>`;
-  if (sec.rows) return sec.rows.map((r, i) => measuresHTML(r, c => chord(c, i), name)).join("");      // from the chords over the lyrics: a row per sung line, drawn measure by measure
+  if (sec.rows) return sec.rows.map((r, i) => measuresHTML(r, c => chord(c, i), () => "")).join("");      // a chord held into the next measure is not written again: the box stays empty      // from the chords over the lyrics: a row per sung line, drawn measure by measure
   const measures = [[]];
   sec.progression.forEach(c => { if (c === "|") measures.push([]); else measures[measures.length - 1].push(c); });
   if (!measures[measures.length - 1].length) measures.pop();
@@ -2036,7 +2056,7 @@ function lyricLineHTML(l, label, i) {
   if (l.k === "g") return `<div class="ly gap" data-i="${i}">` + (l.hold ? `<span class="c">${esc(label([null].concat(l.hold)))}</span> ` : "") + `♪</div>`;   // a break: the chord that carries through it
   if (l.k === "c") {      // chords with no words (intro, solo, instrumental): a block of measures, like the song map (the owner, 2026-12-06: "idk what this F C G D A block means")
     const names = [].concat.apply([], l.ch.map(c => label(c).split(" "))).filter(Boolean);
-    return `<div class="ly crow" data-i="${i}">` + measuresHTML({ c: names, n: l.n || 1, l: l, i: i }, c => `<span class="c">${esc(c)}</span>`, c => c) + `</div>`;
+    return `<div class="ly crow" data-i="${i}">` + measuresHTML({ c: names, n: l.n || 1, l: l, i: i }, c => `<span class="c">${esc(c)}</span>`, () => "%") + `</div>`;
   }
   const text = l.x || "";
   // Every word gets its own piece (class "w", numbered) so it can be lit when it is sung. A chord can sit in the
@@ -2053,8 +2073,8 @@ function lyricLineHTML(l, label, i) {
   chords.forEach((c, n) => {
     const start = Math.min(c[0], text.length), end = n + 1 < chords.length ? Math.min(chords[n + 1][0], text.length) : text.length;
     const piece = text.slice(start, end);
-    const word = piece.match(/^\S*/)[0];   // the chord sits on the first word; the rest wraps normally
-    html += `<span class="seg"><span class="c">${esc(label(c))}</span><span class="x">${words(word, start) || " "}</span></span>` + words(piece.slice(word.length), start + word.length);
+    // the chord and the words up to the next chord are one piece, as on a chord sheet: a chord only pushes the words apart when it is wider than all of them
+    html += `<span class="seg"><span class="c">${esc(label(c))}</span><span class="x">${words(piece, start) || " "}</span></span>`;
   });
   return `<div class="ly" data-i="${i}">${html}</div>`;
 }
@@ -2116,7 +2136,7 @@ function fillGaps(chords, duration, a, v) {
     let unit = seq, reps = 1;
     for (let k = 1; k <= seq.length / 2; k++) if (seq.every((n, j) => n === seq[j % k])) { unit = seq.slice(0, k); reps = Math.floor(seq.length / k); break; }
     el.classList.add("crow");
-    el.innerHTML = measuresHTML({ c: unit.slice(0, 16), n: reps, l: null, i: i }, c => `<span class="c">${esc(c)}</span>`, c => c);
+    el.innerHTML = measuresHTML({ c: unit.slice(0, 16), n: reps, l: null, i: i }, c => `<span class="c">${esc(c)}</span>`, () => "%");
     grew = true;
   });
   if (grew) live.line = -2;
