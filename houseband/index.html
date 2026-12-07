@@ -1513,7 +1513,7 @@
 
 </script>
 <script>
-const PAGE = "f5bda733bc";
+const PAGE = "68a99c0842";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2374,7 +2374,7 @@ function render() {
   if (drawn.sheet !== sheetKey) { if (a) renderSheet(a, mode); drawn.sheet = sheetKey; changed = true; }
   const lyricsKey = [lyricsVersion, mode, a ? a.made_at : "", mineKey, songPref("lyrics_nudge_ms")].join("|");
   if (drawn.lyrics !== lyricsKey) { renderLyrics(mode); drawn.lyrics = lyricsKey; changed = true; }
-  const tl = a && a.timeline && a.timeline.length ? a.timeline : (lyrics && lyrics.timeline) || [];
+  const tl = partTimes(a);
   const tlKey = JSON.stringify(tl) + sheetKey;
   if (drawn.nudge !== syncOffset() + "|" + viewerRhythm()) { drawn.nudge = syncOffset() + "|" + viewerRhythm(); changed = true; }
   if (drawn.timeline !== tlKey) {
@@ -2664,6 +2664,23 @@ function liveWords(pos) {          // light the words sung so far (a handful of 
   live.wordEls.forEach(el => { const n = +el.getAttribute("data-w"); el.className = n < w ? "w sung" : n === w ? "w now" : "w"; });
 }
 
+/* When each part of the song starts: [{t, name}]. The arrangement has its own list, and so do the lyrics (from the part
+   names written in the chord sheet). When the song map is made from the lyric lines, the lyrics' list comes first: the
+   map's parts carry those names, and the arrangement's list can miss one (Perfect had no second verse in it, only an
+   "Instrumental" that ran through it, so nothing in the map lit during verse 2: the owner, 2026-12-07). The
+   arrangement's parts are added where the lyrics name nothing near (an instrumental, a bridge with no words, the outro). */
+function partTimes(a) {
+  const own = (a && a.timeline) || [], sung = (lyrics && lyrics.timeline) || [];
+  const fromLines = lyrics && lyrics.lines && lyrics.lines.some(l => l.s && l.ch && l.ch.length);
+  if (!own.length || !sung.length || !fromLines) return own.length ? own : sung;
+  const out = sung.map(x => ({ t: x.t, name: x.name }));
+  own.forEach(x => {
+    if (sung.some(y => Math.abs(y.t - x.t) < 8000)) return;
+    let before = null; out.forEach(y => { if (y.t <= x.t && (!before || y.t > before.t)) before = y; });
+    if (!before || normName(before.name) !== normName(x.name)) out.push({ t: x.t, name: x.name });
+  });
+  return out.sort((p, q) => p.t - q.t);
+}
 function liveSection(pos) {
   let cur = -1;
   for (let i = 0; i < timeline.length; i++) if (timeline[i].t <= pos + 400) cur = i; else break;
