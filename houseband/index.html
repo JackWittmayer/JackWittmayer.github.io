@@ -56,9 +56,14 @@
   .dev-vol b { color: var(--text); min-width: 3em; }
   .dev-filters { margin-bottom: 10px; display: flex; flex-wrap: wrap; }
   .dev-filters button { margin-bottom: 6px; font-size: 13px; padding: 4px 12px; }
-  .dev-head { display: none; }
+  .dev-jump { position: sticky; top: 0; z-index: 6; display: flex; overflow-x: auto; margin: 0 -16px 10px; padding: 8px 16px; background: var(--bg); border-bottom: 1px solid var(--border); scrollbar-width: none; }
+  .dev-jump::-webkit-scrollbar { display: none; }
+  .dev-jump button { flex: none; font: inherit; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; border: 0; background: none; color: var(--dim); padding: 4px 10px 4px 0; margin-right: 8px; cursor: pointer; }
+  .dev-jump button:hover { color: var(--text); }
+  #dev .card { scroll-margin-top: 50px; }
   .dev-song { padding: 10px 0; border-top: 1px solid var(--border); }
   .dev-song .t { font-weight: 750; overflow-wrap: anywhere; }
+  .dev-song .facts { display: flex; flex-wrap: wrap; align-items: baseline; }
   .dev-song .t small { display: block; font-weight: 500; color: var(--dim); font-size: 13px; }
   .dev-song .cell { font-size: 13px; color: var(--dim); display: inline-block; margin: 4px 12px 0 0; font-variant-numeric: tabular-nums; }
   .dev-song .cell b { color: var(--text); font-weight: 650; }
@@ -125,6 +130,7 @@
   .amp-part b { color: var(--text); font-weight: 700; }
   .amp-part.live { border-color: var(--live); color: var(--text); }
   .amp-flow { flex: 1 1 14em; min-width: 0; }
+  #amp-card .rh-row.bare { display: none; }      /* Mode and Parts say nothing until the amp is connected */
   a.pill { text-decoration: none; display: inline-block; }
   .site-person { display: flex; align-items: center; margin: 6px 0; }
   .site-person .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -140,7 +146,7 @@
   .rh-arm i { position: absolute; left: -5px; top: 8px; width: 14px; height: 12px; border-radius: 3px; background: var(--accent); }
   .rh-mid { flex: 1; min-width: 0; }
   .rh-dots { display: flex; }
-  .rh-dots span { flex: 1 1 0; max-width: 88px; height: 36px; margin-right: 6px; border-radius: 10px; background: var(--bg); color: var(--faint); font-weight: 800; display: flex; align-items: center; justify-content: center; }
+  .rh-dots span { flex: 1 1 0; height: 36px; margin-right: 6px; border-radius: 10px; background: var(--bg); color: var(--faint); font-weight: 800; display: flex; align-items: center; justify-content: center; }
   .rh-dots span.on { background: var(--up); color: #06202f; }
   .rh-dots span.one.on { background: var(--accent); color: var(--accent-ink); }
   .rh-count { font-size: 13px; color: var(--dim); margin-top: 6px; font-variant-numeric: tabular-nums; }
@@ -166,9 +172,16 @@
   .rh-k { flex: 0 0 8.4em; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
   .rh-val { min-width: 4.4em; text-align: center; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; margin-right: 6px; white-space: nowrap; }
   .rh-val small { display: block; font-size: 11px; font-weight: 600; color: var(--dim); }
+  @media (min-width: 481px) {      /* buttons that wrap stay in the buttons' column, not under the row's name */
+    .rh-row { padding-left: 116px; }
+    .rh-row > .rh-k { flex: 0 0 116px; margin-left: -116px; }
+  }
   @media (max-width: 480px) {
-    .rh-k { flex-basis: 6.4em; font-size: 11px; }
+    .rh-k { flex-basis: 100%; font-size: 11px; margin-bottom: 2px; }      /* the name on its own line: the buttons get the whole width */
+    .rh-row { margin-top: 12px; }
     .rh-row .pill { padding: 4px 9px; margin-right: 4px; }
+    .rh-row .dev-msg { flex-basis: 100% !important; }
+    .rh-tap { padding: 9px 14px; margin-right: 6px; }
   }
   .pill { font: inherit; font-size: 13px; font-weight: 700; border: 1px solid var(--border); border-radius: 999px; padding: 4px 11px; margin: 3px 6px 3px 0; background: var(--raised); color: var(--text); cursor: pointer; font-variant-numeric: tabular-nums; }
   .pill.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -184,11 +197,15 @@
     body.dev-open main { display: flex; max-width: none; margin: 0; padding: 14px 0 40px; }
     body.dev-open #dev { max-width: none; margin: 0; padding: 14px 0 40px; }
     body.dev-open .tabs { max-width: 1640px; padding: 0 20px; }
-    .dev-head, .dev-song { display: grid; grid-template-columns: minmax(0, 2fr) .9fr 1.5fr .6fr 19em; grid-gap: 10px; align-items: center; }
-    .dev-head { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); padding-bottom: 6px; }
-    .dev-song .cell { margin: 0; font-size: 14px; }
-    .dev-song .cell::before { content: none; }
-    .dev-song .acts { margin: 0; text-align: right; }
+    body.dev-open .dev-jump { margin: 0 0 10px; padding: 8px 0; }
+  }
+  @media (min-width: 700px) {      /* room for it: the buttons sit to the right of a song's two lines, and the facts line up down the list */
+    .dev-song { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-column-gap: 14px; align-items: center; }
+    .dev-song .t, .dev-song .facts { grid-column: 1; }
+    .dev-song .acts { grid-column: 2; grid-row: 1 / span 2; margin: 0; text-align: right; white-space: nowrap; }
+    .dev-song .acts button { padding: 4px 11px; font-size: 12px; }
+    .dev-song .cell[data-l="beat"] { min-width: 9em; }
+    .dev-song .cell[data-l="chords"] { min-width: 12.5em; }
   }
 
   /* now playing */
@@ -305,6 +322,8 @@
   .lyrics { max-height: 56vh; overflow-y: auto; scroll-behavior: smooth; padding: 30vh 0 30vh; margin: -2px 0; overscroll-behavior: contain; }
   .lyrics.unsynced { padding: 0; }
   .ly { color: var(--faint); font-size: 18px; line-height: 1.25; padding: 4px 6px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; transition: color .2s; }
+  .ly.one { white-space: pre; overflow-wrap: normal; }      /* a sung line on one line: fitLyricLines sets it smaller when it is too wide */
+  .ly.measure { font-weight: 700; }
   .ly.soon { color: var(--dim); }
   .ly.cur { color: var(--text); font-weight: 700; background: var(--raised); }
   .unsynced .ly { color: var(--text); }
@@ -313,6 +332,8 @@
   .seg .c { display: block; color: var(--accent); font-weight: 800; font-size: .85em; line-height: 1.15; padding-right: .3em; white-space: nowrap; }
   .seg .x { display: block; }
   .ly.gap { text-align: center; font-size: 15px; }
+  .ly.gap .c { display: inline-block; color: var(--accent); font-weight: 800; margin-right: .7em; }
+  .ly.gap .times-n { color: var(--dim); font-size: .8em; margin-right: .5em; }
   .prep { margin-top: 3px; font-size: 14px; line-height: 1; }
   .prep i { font-style: normal; font-weight: 700; margin-right: 9px; opacity: .28; }
   .prep i.on { opacity: 1; color: var(--live); }
@@ -340,6 +361,29 @@
   .section.live .prog .c.on { background: var(--live); color: #0f2412; }
   .section.live.rowed .prog .c:not(.on) { opacity: .5; }
   body.rb .section.live .prog .c.on { background: var(--accent); color: var(--accent-ink); }
+  /* a sung line's chords, measure by measure: four measures to a line, a held chord shown faint */
+  .prog .mrow { flex: 0 0 100%; min-width: 0; display: flex; align-items: center; margin: 2px 0; }
+  .mgrid { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-gap: 4px; }
+  .m { display: grid; min-width: 0; overflow: hidden; background: var(--raised); border-radius: 8px; }
+  .m .c, .m .hold { flex: 1 1 0; min-width: 0; margin: 0; padding: 3px 2px; border-radius: 0; background: none; box-shadow: none; text-align: center; white-space: nowrap; overflow: hidden; font-weight: 800; font-size: 18px; }
+  .m .hold { color: var(--faint); }
+  /* the beats of the measure under its chords: a chord stands over the beat it starts on, that beat's number lit */
+  .m .bt { font-style: normal; font-size: 10px; line-height: 1.3; font-weight: 700; text-align: center; color: var(--faint); opacity: .7; padding-bottom: 1px; }
+  .m .bt.on { color: var(--text); opacity: 1; }
+  .m .c + .c { box-shadow: inset 1px 0 0 var(--border); }
+  .prog .m.m2 .c { font-size: 15px; } .prog .m.m3 .c { font-size: 12px; }
+  .ly.crow { white-space: normal; text-align: left; }
+  .ly .mrow { display: flex; align-items: center; }
+  .ly.crow .m .c, .ly .m .hold { margin: 0; padding: .12em .1em; font-size: 1em; line-height: 1.3; color: var(--accent); }
+  .ly .m .hold { color: var(--faint); }
+  .ly.crow .m.m2 .c { font-size: .8em; line-height: 1.625; } .ly.crow .m.m3 .c { font-size: .62em; line-height: 2.1; }
+  .ly .mrow .times-n { font-size: .75em; }
+  .ly .m .bt { font-size: .5em; }
+  .mrow .times-n { flex: 0 0 2em; margin-left: 6px; color: var(--dim); font-size: 14px; font-weight: 700; }
+  .section.live.rowed .m .hold { opacity: .5; }
+  #sections .prog .mrow:nth-child(n+3), #sections .prog.win .mrow { display: none; }      /* two lines of a part at a time: mapRowNow moves the pair along */
+  #sections .prog.win .mrow.show { display: flex; }
+  .prog[data-more]::after { content: attr(data-more); flex: 0 0 100%; font-size: 12px; font-weight: 600; color: var(--dim); margin-top: 2px; }
   .prog .brk { flex-basis: 100%; width: 100%; height: 0; }      /* next four measures start a new line */
   .prog .bar { width: 2px; height: 22px; background: var(--border); border-radius: 1px; margin-right: 6px; }
 
@@ -425,6 +469,16 @@
   body.tv .prog .c { font-size: 2vw; line-height: 1.25; padding: .1vh .7vw; border-radius: .5vw; margin: .3vh .5vw .3vh 0; }
   body.tv.compact-map #sections .section.live .prog .c { font-size: 2.5vw; }
   body.tv.compact-map #sections .section.live .section-name { font-size: 1.5vw; }
+  body.tv .prog .mrow { margin: .25vh 0; } body.tv .mgrid { grid-gap: .35vw; } body.tv .m { border-radius: .5vw; }
+  body.tv .prog .m .c, body.tv .m .hold { margin: 0; padding: .1vh .2vw; font-size: 2vw; line-height: 1.25; }
+  body.tv .prog .m.m2 .c { font-size: 1.5vw; line-height: 1.67; } body.tv .prog .m.m3 .c { font-size: 1.1vw; line-height: 2.27; }
+  body.tv .prog[data-more]::after { font-size: .9vw; margin-top: .2vh; }
+  body.tv .m .bt { font-size: .85vw; } body.tv.compact-map #sections .section.upnext .m .bt { font-size: .55vw; }
+  body.tv .mrow .times-n { font-size: 1.1vw; margin-left: .5vw; }
+  body.tv.compact-map #sections .section.live .m .hold { font-size: 2.5vw; }
+  body.tv.compact-map #sections .section.live .prog .m.m2 .c { font-size: 1.8vw; line-height: 1.74; } body.tv.compact-map #sections .section.live .prog .m.m3 .c { font-size: 1.3vw; line-height: 2.4; }
+  body.tv.compact-map #sections .section.upnext .m .hold { font-size: 1.5vw; }
+  body.tv.compact-map #sections .section.upnext .prog .m.m2 .c { font-size: 1.15vw; line-height: 1.63; } body.tv.compact-map #sections .section.upnext .prog .m.m3 .c { font-size: .9vw; line-height: 2.08; }
   body.tv .prog .bar { height: 3vh; width: .15vw; margin-right: .5vw; }
   body.tv.compact-map #sections .section { display: none; }
   body.tv.compact-map #sections .section.live { display: block; order: -2; }
@@ -435,6 +489,8 @@
 
   /* left: chord shapes (shrinks to whatever room is left) */
   body.tv #chords-card { flex: 1 1 0; min-height: 0; overflow: hidden; }
+  body.tv.slim-shapes #chords-card { flex: 0 0 auto; }
+  body.tv.slim-shapes #col-left #map-card { flex: 1 1 0; max-height: none; min-height: 0; }
   body.tv .chords { grid-template-columns: repeat(4, 1fr); grid-gap: .6vw; }
   body.tv .chord { border-radius: .8vw; padding: .8vh .1vw .6vh; }
   body.tv .chord .name { font-size: 1.8vw; line-height: 1.2; }
@@ -506,7 +562,9 @@
   /* no lyrics (instrumental): the whole song map takes the right side */
   body.tv #col-right #map-card { flex: 1 1 0; min-height: 0; overflow: hidden; }
   body.tv #col-right .section { display: flex; align-items: center; }
-  body.tv #col-right .section-head { flex: 0 0 16vw; min-width: 0; overflow: hidden; margin-right: .6vw; }
+  body.tv #col-right .section-head { display: block; flex: 0 0 16vw; min-width: 0; overflow: hidden; margin-right: .6vw; }      /* name, and its note under it */
+  body.tv #col-right .section-name { display: block; max-width: none; margin-right: 0; }
+  body.tv #col-right .section-note { display: block; }
   body.tv #col-right .prog { margin-top: 0; flex: 1 1 0; min-width: 0; }
 
   body.tv #status { flex: 1 1 0; display: flex; flex-direction: column; justify-content: center; font-size: 1.3vw; }
@@ -563,6 +621,8 @@
   body.rb .mode button { color: #c9ced8; }
   body.rb .mode button.on, body.rb .tabs button.on, body.rb .dev-filters button.on, body.rb .pill.on { color: var(--accent-ink); border-color: #fff3a6;
     background: linear-gradient(180deg, #fff08a 0%, #f6d31f 48%, #eba912 52%, #f6c81f 100%); box-shadow: 0 0 12px rgba(246, 211, 31, .45); }
+  body.rb .dev-jump { background: rgba(5, 6, 8, .94); border-bottom-color: rgba(255, 255, 255, .16); }
+  body.rb .dev-jump button { font-weight: 800; letter-spacing: .14em; }
   body.rb .dev-filters input, body.rb .rh-note input { border-radius: 0; background: #000; border-color: #4a505d; }
   body.rb .capo { border-radius: 0; background: var(--accent); box-shadow: 0 0 0 2px #000, 0 0 0 3px rgba(255, 255, 255, .5); }
   body.rb .capo.none { background: #14171c; color: #9299a8; box-shadow: 0 0 0 2px #000, 0 0 0 3px rgba(255, 255, 255, .18); }
@@ -578,6 +638,10 @@
   body.rb .section.live .section-name { background: var(--accent); color: var(--accent-ink); padding: 0 .5em; }
   body.rb .section.live .section-name::after { color: var(--accent-ink); opacity: .7; }
   body.rb .prog .c, body.rb .chord, body.rb .mini, body.rb .slot, body.rb .rh-stage, body.rb .rh-lyric, body.rb .cat div, body.rb .rh-chord { border-radius: 0; }
+  body.rb .m, body.rb.tv .m { border-radius: 0; background: #000; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); }
+  body.rb .m .c { background: none; box-shadow: none; } body.rb .m .c + .c { box-shadow: inset 1px 0 0 rgba(255, 255, 255, .28); }
+  body.rb .prog .m .c { background: none; box-shadow: none; } body.rb .prog .m .c + .c { box-shadow: inset 1px 0 0 rgba(255, 255, 255, .28); }
+  body.rb .section.live .prog .m .c.on { background: var(--accent); }
   body.rb .prog .c, body.rb .mini { background: #000; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); }
   body.rb .chord, body.rb .slot, body.rb .cat div { background: linear-gradient(180deg, #23272f, #121419); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1); }
   /* Lyrics, after the owner's picture of the game's vocal lane (inspo/Screenshot…): a wide bold geometric face with a
@@ -665,6 +729,9 @@
 </nav>
 <div class="wrap">
 <section id="dev" class="hidden">
+  <nav class="dev-jump" id="dev-jump">
+    <button type="button" data-to="rh-card">Rhythm</button><button type="button" data-to="amp-card">Amp</button><button type="button" data-to="cat-card">Catalog</button><button type="button" data-to="prep-card">Getting ready</button><button type="button" data-to="hist-card">Played</button><button type="button" data-to="scr-card">Screens</button><button type="button" data-to="hear-card">Listening</button><button type="button" data-to="songs-card">Songs</button>
+  </nav>
   <div class="card hidden" id="rh-card">
     <div class="rh-head"><div class="label">Rhythm</div><span class="rh-song" id="rh-song"></span><button class="heart" id="rh-heart" type="button" title="Like it and prepare it first">♥</button><span class="tempo" id="rh-facts"></span></div>
     <div class="rh-none hidden" id="rh-none"><span id="rh-none-text"></span> <button class="pill hidden" id="rh-none-act" type="button"></button></div>
@@ -773,8 +840,8 @@
       <a class="pill hidden" id="amp-open" target="_blank" rel="noopener">Open the amp page</a>
       <span class="dev-msg amp-flow" id="amp-msg"></span>
     </div>
-    <div class="rh-row"><span class="rh-k">Mode</span><span class="amp-flow" id="amp-sounds"></span></div>
-    <div class="rh-row"><span class="rh-k">Parts</span><span class="amp-flow" id="amp-parts"></span></div>
+    <div class="rh-row bare"><span class="rh-k">Mode</span><span class="amp-flow" id="amp-sounds"></span></div>
+    <div class="rh-row bare"><span class="rh-k">Parts</span><span class="amp-flow" id="amp-parts"></span></div>
     <div class="rh-row"><span class="rh-k">Switch</span>
       <button class="pill" id="amp-auto" type="button" title="Each song’s sound loads when the song starts">By itself</button>
       <button class="pill" id="amp-parts-on" type="button" title="Off: one sound for the whole song">Change with the parts</button>
@@ -789,12 +856,12 @@
     </div>
     <div class="why" id="amp-why"></div>
   </div>
-  <div class="card">
+  <div class="card" id="cat-card">
     <div class="label">Catalog</div>
     <div class="cat" id="dev-cat"></div>
     <div class="why" id="dev-cat-note"></div>
   </div>
-  <div class="card">
+  <div class="card" id="prep-card">
     <div class="label">Getting songs ready</div>
     <div class="rh-row"><span class="rh-k">Overnight</span>
       <button class="pill" id="prep-night" type="button">2–7 am</button>
@@ -808,11 +875,11 @@
     <div class="why" id="prep-liked"></div>
     <div class="why" id="spotify-use"></div>
   </div>
-  <div class="card">
+  <div class="card" id="hist-card">
     <div class="label">Played</div>
     <div id="hist-list"></div>
   </div>
-  <div class="card">
+  <div class="card" id="scr-card">
     <div class="label">Screens</div>
     <div class="rh-row laptop-only"><span class="rh-k">Laptop</span>
       <button class="pill" id="scr-sound" type="button">Laptop plays the sound</button>
@@ -863,7 +930,7 @@
       <div class="rh-note"><input id="mates-link" type="text" readonly><button class="pill" id="mates-copy" type="button">Copy</button></div>
     </div></div>
   </div>
-  <div class="card">
+  <div class="card" id="hear-card">
     <div class="label">Listening</div>
     <div class="dev-now" id="dev-now">Loading…</div>
     <div class="progress"><div id="dev-bar"></div></div>
@@ -875,7 +942,7 @@
       <input type="range" id="dev-vol" min="0" max="100" step="5" value="60"><b id="dev-vol-n">60%</b>
     </label>
   </div>
-  <div class="card">
+  <div class="card" id="songs-card">
     <div class="label">Songs</div>
     <div class="dev-filters" id="dev-filters">
       <button type="button" data-f="all" class="on">All</button>
@@ -886,12 +953,11 @@
       <button type="button" id="song-in" title="Take in a song file (.song.json)">Import a song file</button>
       <input type="file" id="song-file" accept=".json,application/json" class="hidden">
     </div>
-    <div class="dev-head"><span>Song</span><span>Beat</span><span>Chords on the beat</span><span>Words</span><span></span></div>
     <div id="dev-list"></div>
     <div class="why"><b>Beat</b>: the song has been listened to and its beats found. It needs nothing else: no chords, no lyrics.
       <b>Play &amp; watch</b> plays any song on the server’s speakers; a song with no beat is heard as it plays and has one when it has played through.
       <b>Listen</b> does the same silently, whenever no music is playing.
-      <b>Chords on the beat</b>: how much of the song its chords fit what was heard; done by itself once a song has both a beat and chords.
+      <b>Chords</b>: how much of the song its chords fit what was heard; done by itself once a song has both a beat and chords.
       <b>Words</b>: whether the lyrics come with times.
       <b>File</b>: everything about the song in one file, to keep, pass on, or edit and import again.</div>
   </div>
@@ -1428,7 +1494,7 @@
 
 </script>
 <script>
-const PAGE = "e3efa29771";
+const PAGE = "4c7715b8c3";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1712,7 +1778,7 @@ function sheetParts(idx) {
     if ((l.k !== "l" && l.k !== "c") || !l.ch || !l.ch.length) return;
     const chords = [].concat.apply([], l.ch.map(c => String(c[idx] || c[1]).split(" "))).filter(Boolean);
     const last = run.rows[run.rows.length - 1];
-    if (last && last.c.join(" ") === chords.join(" ")) last.n += l.n || 1; else run.rows.push({ c: chords, n: l.n || 1 });
+    if (last && last.c.join(" ") === chords.join(" ")) last.n += l.n || 1; else run.rows.push({ c: chords, n: l.n || 1, l: l, i: i });
   });
   return runs.filter(r => r.rows.length);
 }
@@ -1862,12 +1928,13 @@ function renderSheet(a, mode) {
   $("chords").classList.toggle("hidden", !hard.length || !on.guitar);
   $("easy").classList.toggle("hidden", !on.guitar);
   $("others").innerHTML = mine ? otherInstrumentsHTML(list, 0, on) : otherInstrumentsHTML(v.chords, v.capo, on);
+  document.body.classList.toggle("slim-shapes", !hard.length && !$("others").innerHTML.trim());      // only the row of small shapes: the TV gives the room to the song map
   document.querySelectorAll("#inst button").forEach(b => b.classList.toggle("on", !!on[b.dataset.inst]));
 
   $("sections").innerHTML = v.sections.map((s, i) => `<div class="section" data-n="${esc(normName(s.name))}" data-x="${esc(exactName(s.name))}">` +
     `<div class="section-head"><span class="section-name">${esc(s.name)}</span>` +
     (s.note ? `<span class="section-note">${esc(s.note)}</span>` : "") + `</div>` +
-    `<div class="prog" data-idx="${v.idx}" data-rows="${s.rows ? s.rows.length : 0}" data-bars="${s.rows ? 0 : s.progression.filter(c => c === "|").length + 1}">${progHTML(s, name)}</div></div>`).join("");
+    `<div class="prog" data-idx="${v.idx}" data-rows="${s.rows ? s.rows.length : 0}"${s.rows && s.rows.length > 2 ? ` data-more="+ ${s.rows.length - 2} more ${s.rows.length === 3 ? "line" : "lines"}"` : ""} data-bars="${s.rows ? 0 : s.progression.filter(c => c === "|").length + 1}">${progHTML(s, name)}</div></div>`).join("");
   live.mapRow = null;
 
   $("chips").innerHTML = [
@@ -1892,11 +1959,71 @@ function renderSheet(a, mode) {
     : a.method === "memory" ? "No chord sheets found online — worked out from memory." : "";
 }
 
+/* Which measure each chord of a sung line falls in (the owner, 2026-12-06: "hard to tell what one is supposed to play
+   for the block with 5 chords. Show them visually over 4 measures"). A sung line is drawn as four measures (eight
+   when it has more than eight chords). Returns {bars: [[chord, ...], ...], est}: a list per measure, empty when the
+   chord before is held through it.
+   A line whose chords were all heard for sure (lyrics.sync.chord_at, chord_sure): each chord goes where it was
+   heard between this line's first chord and the next line's. Otherwise an estimate (est): the chords spread evenly;
+   with more than four, the ones closest together over the words share a measure. (How many measures a line really
+   lasts is not taken from the heard times: they are too rough for that, Island In The Sun's first line came out as two.) */
+function rowBars(r) {
+  const got = rowBarsOnly(r), a = state && state.arrangement;
+  const bpb = Math.max(2, Math.min(7, (lyrics && lyrics.sync && lyrics.sync.bpb) || (a && a.timing && a.timing.beats_per_bar) || 4));
+  // the beat each chord starts on (0 = "1"): as heard when the line was heard, else shared out: two chords on 1 and 3, three on 1, 3 and 4
+  got.beats = got.bars.map((m, b) => m.map((c, j) => {
+    const heard = got.at && got.at[b][j] != null ? Math.floor(got.at[b][j] * bpb + .3) : -1;
+    return heard >= 0 ? heard : m.length === 3 && bpb === 4 ? [0, 2, 3][j] : Math.floor(j * bpb / m.length);
+  }).map((x, j, all) => Math.max(j, Math.min(bpb - (all.length - j), x))));
+  got.beats.forEach(m => { for (let j = 1; j < m.length; j++) if (m[j] <= m[j - 1]) m[j] = m[j - 1] + 1; });
+  got.bpb = bpb;
+  return got;
+}
+function rowBarsOnly(r) {
+  const L = lyrics, l = r.l, n = r.c.length, sy = L && L.sync;
+  const per = l && l.ch ? l.ch.map(c => String(c[1] || "").split(" ").filter(Boolean).length || 1) : [];      // chords in each entry over the words
+  const key = l && l.t != null ? String(l.t) : "", due = sy && sy.chord_at ? sy.chord_at[key] : null, sure = sy && sy.chord_sure ? sy.chord_sure[key] : null;
+  if (due && sy.verdict === "pass" && per.length === due.length && per.reduce((p, q) => p + q, 0) === n && due.every(t => t != null) && sure && sure.every(Boolean)) {
+    let end = null;
+    for (let j = r.i + 1; j < L.lines.length && end == null; j++) { const d = L.lines[j].t != null && sy.chord_at[String(L.lines[j].t)]; if (d && d[0] != null) end = d[0]; }
+    if (end != null && end > due[due.length - 1]) {
+      const count = n > 8 ? 8 : 4, bars = [], within = []; for (let k = 0; k < count; k++) { bars.push([]); within.push([]); }
+      let k = 0, at = 0;
+      due.forEach((t, e) => { const x = (t - due[0]) / (end - due[0]) * count; at = Math.max(at, Math.min(count - 1, Math.floor(x + .13)));
+        for (let q = 0; q < per[e]; q++) { bars[at].push(r.c[k++]); within[at].push(q ? null : Math.max(0, x - at)); } });      // where in its measure, 0 to 1
+      if (bars.every(m => m.length <= 4)) return { bars: bars, at: within, est: false };
+    }
+  }
+  const count = n > 8 ? 8 : 4, bars = []; for (let k = 0; k < count; k++) bars.push([]);
+  if (n <= count) r.c.forEach((c, k) => bars[Math.floor(k * count / n)].push(c));
+  else {
+    const col = []; per.forEach((m, e) => { for (let q = 0; q < m; q++) col.push(l.ch[e][0] || 0); });
+    const gaps = []; for (let k = 0; k + 1 < n; k++) gaps.push({ k: k, d: l && col.length === n && l.k === "l" ? col[k + 1] - col[k] : 1 });
+    const join = {}; gaps.sort((p, q) => p.d - q.d || q.k - p.k).slice(0, n - count).forEach(g => join[g.k] = 1);      // these chords share a measure with the one after
+    let b = 0; r.c.forEach((c, k) => { bars[Math.min(b, count - 1)].push(c); if (!join[k]) b++; });
+  }
+  return { bars: bars, est: true };
+}
+
+// A row of measures: a box per measure with its chords in it, the chord held through an empty measure shown faint, "×3" after it.
+function measuresHTML(r, chord, name) {
+  const got = rowBars(r); let held = "";
+  const span = (html, from, to) => html.replace(/^<span /, `<span style="grid-column: ${from + 1} / span ${to - from}" `);
+  const ticks = on => { let t = ""; for (let k = 0; k < got.bpb; k++) t += `<i class="bt${on.indexOf(k) >= 0 ? " on" : ""}">${k + 1}</i>`; return t; };
+  return `<div class="mrow${got.est ? " est" : ""}"${got.est ? ' title="Which measure and beat each chord falls on is an estimate"' : ""}><div class="mgrid">` +
+    got.bars.map((m, b) => {
+      const starts = got.beats[b];
+      const cell = m.length ? m.map((c, j) => span(chord(c), j ? starts[j] : 0, j + 1 < m.length ? starts[j + 1] : got.bpb)).join("") + ticks(starts)
+        : span(`<span class="hold">${esc(name(held))}</span>`, 0, got.bpb) + ticks([]);
+      if (m.length) held = m[m.length - 1];
+      return `<span class="m${m.length === 2 ? " m2" : m.length > 2 ? " m3" : ""}" style="grid-template-columns: repeat(${got.bpb}, minmax(0, 1fr))">${cell}</span>`; }).join("") +
+    `</div><span class="times-n">${r.n > 1 ? "×" + r.n : ""}</span></div>`;
+}
 // A part's chords in the song map: four measures to a line (the owner, 2026-12-05), a bar line between measures.
 // Every chord carries the number of its line (data-r) and its plain name (data-c), so the line being played can be lit (mapRowNow).
 function progHTML(sec, name) {
   const chord = (c, r) => `<span class="c" data-r="${r}" data-c="${esc(c)}">${esc(name(c))}</span>`, brk = `<span class="brk"></span>`;
-  if (sec.rows) return sec.rows.map((r, i) => r.c.map(c => chord(c, i)).join("") + (r.n > 1 ? `<span class="times-n">×${r.n}</span>` : "")).join(brk);   // from the chords over the lyrics: a row per sung line
+  if (sec.rows) return sec.rows.map((r, i) => measuresHTML(r, c => chord(c, i), name)).join("");      // from the chords over the lyrics: a row per sung line, drawn measure by measure
   const measures = [[]];
   sec.progression.forEach(c => { if (c === "|") measures.push([]); else measures[measures.length - 1].push(c); });
   if (!measures[measures.length - 1].length) measures.pop();
@@ -1907,8 +2034,10 @@ function progHTML(sec, name) {
 /* ---------- lyrics ---------- */
 function lyricLineHTML(l, label, i) {
   if (l.k === "g") return `<div class="ly gap" data-i="${i}">` + (l.hold ? `<span class="c">${esc(label([null].concat(l.hold)))}</span> ` : "") + `♪</div>`;   // a break: the chord that carries through it
-  if (l.k === "c") return `<div class="ly crow" data-i="${i}">${l.ch.map(c => `<span class="c">${esc(label(c))}</span>`).join("")}` +
-    (l.n > 1 ? `<span class="times-n">×${l.n}</span>` : "") + `</div>`;
+  if (l.k === "c") {      // chords with no words (intro, solo, instrumental): a block of measures, like the song map (the owner, 2026-12-06: "idk what this F C G D A block means")
+    const names = [].concat.apply([], l.ch.map(c => label(c).split(" "))).filter(Boolean);
+    return `<div class="ly crow" data-i="${i}">` + measuresHTML({ c: names, n: l.n || 1, l: l, i: i }, c => `<span class="c">${esc(c)}</span>`, c => c) + `</div>`;
+  }
   const text = l.x || "";
   // Every word gets its own piece (class "w", numbered) so it can be lit when it is sung. A chord can sit in the
   // middle of a word: both halves then carry the same number.
@@ -1959,7 +2088,61 @@ function renderLyrics(mode) {
     timed.rows.forEach((t, i) => { if (lineTimes[i] == null && t != null) lineTimes[i] = t + shift; });
   }
   if (!isTV) box.scrollTop = 0;
+  fitLyricLines();
 }
+/* A break with no singing shows the chords that go on being played through it, not only the one it starts on (the
+   owner, 2026-12-06: "instrumental sections only show one chord instead of the continued progression"). `chords` is
+   every chord of the song with its time ([{t, name}]: heard, or else worked out from the lines and the map); a break
+   that holds two or more gets them as a row, a progression played several times over shown once with its count. */
+function fillGaps(chords, duration, a, v) {
+  const lines = (lyrics && lyrics.lines) || [];
+  const plain = n => String(n || "").toLowerCase().replace(/[\s\d()]+/g, "");
+  const partAt = t => {      // the chords of the part the arrangement has at this time (an interlude the lyric sheet does not write out)
+    const tl = (a && a.timeline) || []; let name = null;
+    tl.forEach(x => { if (x.t <= t + 1500) name = x.name; });
+    const sec = name && ((v && v.sections) || []).filter(x => plain(x.name) === plain(name))[0], out = [];
+    ((sec && sec.progression) || []).forEach(c => { const n = c === "|" ? "" : shownChord(c, v); if (n && out[out.length - 1] !== n) out.push(n); });
+    return out;
+  };
+  let grew = false;
+  lineEls.forEach((el, i) => {
+    const l = lines[i]; if (!l || l.k !== "g" || lineTimes[i] == null) return;
+    let end = duration || lineTimes[i] + 30000;
+    for (let j = i + 1; j < lines.length; j++) if (lineTimes[j] != null) { end = lineTimes[j]; break; }
+    let seq = [];
+    (chords || []).forEach(c => { if (c.name && c.t >= lineTimes[i] - 250 && c.t < end - 250) String(c.name).split(" ").forEach(n => { if (n && seq[seq.length - 1] !== n) seq.push(n); }); });
+    if (seq.length < 2 && end - lineTimes[i] >= 4000) { const part = partAt(lineTimes[i]); if (part.length >= 2) seq = part; }
+    if (seq.length < 2) return;
+    let unit = seq, reps = 1;
+    for (let k = 1; k <= seq.length / 2; k++) if (seq.every((n, j) => n === seq[j % k])) { unit = seq.slice(0, k); reps = Math.floor(seq.length / k); break; }
+    el.classList.add("crow");
+    el.innerHTML = measuresHTML({ c: unit.slice(0, 16), n: reps, l: null, i: i }, c => `<span class="c">${esc(c)}</span>`, c => c);
+    grew = true;
+  });
+  if (grew) live.line = -2;
+}
+/* A sung line stays on one line (the owner, 2026-12-06: "4 measures shown at a time as one line instead of bleeding
+   over into other lines"): a line too wide for the screen is set smaller until it fits. Only a line that would
+   need to go under 62% wraps as before, at that size. */
+function fitLyricLines() {
+  const els = lineEls.filter(e => !e.classList.contains("gap") && !e.classList.contains("crow"));
+  if (!els.length || !els[0].clientWidth) return;      // not on screen (another tab): done when it is
+  els.forEach(e => { e.style.fontSize = ""; e.classList.add("one", "measure"); });
+  const cs = getComputedStyle(els[0]), pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+  const size = els.map(e => parseFloat(getComputedStyle(e).fontSize)), need = els.map(e => (e.scrollWidth - pad) / Math.max(1, e.clientWidth - pad));
+  els.forEach((e, i) => {
+    e.classList.remove("measure");
+    if (need[i] <= 1) return;
+    const f = Math.max(.62, .985 / need[i]);
+    e.style.fontSize = (size[i] * f).toFixed(2) + "px";
+    if (f * need[i] > 1) e.classList.remove("one");
+  });
+  live.line = -2;
+}
+let lyricFitTimer = null;
+window.addEventListener("resize", () => { clearTimeout(lyricFitTimer); lyricFitTimer = setTimeout(fitLyricLines, 150); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitLyricLines);      // the lyric face is wider than what stands in for it while it loads
+if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", fitLyricLines);
 
 /* Estimate when each chord is played: chords over words are spread across the time the line is sung,
    chord-only rows (intro, solo) are spread across the gap they sit in. */
@@ -2208,6 +2391,8 @@ function render() {
     const sync = viewerRhythm() && heard && heard.verdict === "pass" && heard.timeline.length ? heard : null;
     chordTimes = sync ? sync.timeline.map(e => ({ t: e[0] + syncOffset(), name: shownChord(e[sv.idx] || e[1], sv) })).filter(c => c.name)
       : CHORD_TIMING ? withMapFill(withTemplates(lyricChordTimes, (lyrics && lyrics.lines) || [], duration), a, mode, duration) : [];
+    fillGaps(heard && heard.verdict === "pass" && heard.timeline.length ? heard.timeline.map(e => ({ t: e[0] + syncOffset(), name: shownChord(e[sv.idx] || e[1], sv) }))
+      : a && lyrics && lyrics.synced ? withMapFill(withTemplates(lyricChordTimes, lyrics.lines || [], duration), a, mode, duration) : [], duration, a, sv);
     document.body.classList.toggle("guitar-mode", chordTimes.length > 0);
     buildHighway();
     if (isTV) {
@@ -2547,6 +2732,20 @@ function mapRowNow(pos, duration) {
   live.mapRow = key;
   Array.from(document.querySelectorAll("#sections .c.on")).forEach(c => c.classList.remove("on"));
   Array.from(document.querySelectorAll("#sections .section.rowed")).forEach(sec => sec.classList.remove("rowed"));
+  // A part shows two lines of four measures at most (the owner, 2026-12-06: "a long chorus with lots of changes being this
+  // massive book"): its first two, and for the part being played the line playing now and the one after it.
+  Array.from(document.querySelectorAll("#sections .prog.win")).forEach(p => {
+    p.classList.remove("win"); Array.from(p.querySelectorAll(".mrow.show")).forEach(m => m.classList.remove("show"));
+    const n = +p.dataset.rows; p.dataset.more = "+ " + (n - 2) + " more " + (n === 3 ? "line" : "lines");
+    if (isTV) scheduleFit();
+  });
+  const rows = prog ? Array.from(prog.children).filter(m => m.classList.contains("mrow")) : [];
+  if (el && row >= 0 && rows.length > 2) {
+    const from = Math.min(row, rows.length - 2);
+    prog.classList.add("win"); rows[from].classList.add("show"); rows[from + 1].classList.add("show");
+    prog.dataset.more = "lines " + (from + 1) + "–" + (from + 2) + " of " + rows.length;
+    if (isTV) scheduleFit();
+  }
   if (!el || row < 0) return;
   const lit = Array.from(prog.querySelectorAll('.c[data-r="' + row + '"]'));
   if (!lit.length) return;
@@ -2814,6 +3013,7 @@ function setTab(tab) {
   document.body.classList.toggle("dev-open", devOpen);
   $("dev").classList.toggle("hidden", !devOpen);
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  fitLyricLines();
   clearTimeout(devTimer);
   if (devOpen) pollDev();
   render();
@@ -2925,9 +3125,9 @@ function renderDev() {
       x.own_offset != null ? "yours " + (x.own_offset > 0 ? "+" : "") + x.own_offset + " ms" : ""].filter(Boolean).join(" · ");
     return `<div class="dev-song"><div class="t"><button class="heart ${x.heart ? "on" : ""}" data-heart="${x.id}" type="button">♥</button>${esc(x.title)}${x.id === nowId ? ` <span class="badge pass">playing</span>` : ""}` +
       (x.busy ? ` <span class="badge busy">${busySay[x.busy]}</span>` : "") + `<small>${esc(x.artist)}${x.error ? " · " + esc(x.error) : ""}</small></div>` +
-      `<span class="cell" data-l="beat">${beat}</span>` +
-      `<span class="cell" data-l="chords on the beat">${lined}${more ? ` <small>${esc(more)}</small>` : ""}</span>` +
-      `<span class="cell" data-l="words"><b>${x.words === "timed" ? "timed" : x.words === "plain" ? "not timed" : "none"}</b></span>` +
+      `<div class="facts"><span class="cell" data-l="beat">${beat}</span>` +
+      `<span class="cell" data-l="chords">${lined}${more ? ` <small>${esc(more)}</small>` : ""}</span>` +
+      `<span class="cell" data-l="words"><b>${x.words === "timed" ? "timed" : x.words === "plain" ? "not timed" : "none"}</b></span></div>` +
       `<div class="acts"><button class="secondary" data-act="play" data-id="${x.id}">Play &amp; watch</button>` +
       (x.busy ? "" : `<button class="secondary" data-act="analyze" data-id="${x.id}">${x.beat === "none" ? "Listen" : "Listen again"}</button>`) +
       `<a class="file" href="${devKey ? stateURL + "get=/api/dev/song&id=" + x.id : "/api/dev/song?id=" + x.id}" title="This song as one file">File</a></div></div>`;
@@ -3056,6 +3256,10 @@ $("mates-copy").addEventListener("click", () => { const box = $("mates-link"); b
 document.querySelectorAll("#dev-filters button").forEach(b => b.addEventListener("click", () => {
   devFilter = b.dataset.f; document.querySelectorAll("#dev-filters button").forEach(o => o.classList.toggle("on", o === b)); renderDev(); }));
 document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+$("dev-jump").addEventListener("click", e => {          // the row of section names at the top of the Developer tab
+  const b = e.target.closest("button"), card = b && $(b.dataset.to);
+  if (card && !card.classList.contains("hidden")) card.scrollIntoView({ behavior: "smooth", block: "start" });
+});
 
 /* ---------- the amp (developer tab) ----------
    A Boss Katana is plugged into some computer by USB. This page, open in Chrome on that computer, is the cable to
@@ -3175,6 +3379,7 @@ function renderAmp() {
   const cues = song.cues || [];
   $("amp-parts").innerHTML = song.status !== "ready" ? "" : cues.length ? cues.map((c, i) => `<span class="amp-part ${on && i === cue ? "live" : ""}">${fmt(c.t)} <b>${esc(c.part)}</b> ${esc(c.sound)}</span>`).join("")
     : `<span class="dev-msg">${esc(song.one_sound || "One sound all the way through.")}</span>`;
+  ["amp-sounds", "amp-parts"].forEach(id => $(id).parentNode.classList.toggle("bare", !$(id).innerHTML));
   $("amp-auto").classList.toggle("on", !!d.auto);
   $("amp-parts-on").classList.toggle("on", !!d.parts);
   document.querySelectorAll("#amp-card [data-amp-lead]").forEach(b => b.classList.toggle("hidden", !d.parts)); $("amp-lead").classList.toggle("hidden", !d.parts);
