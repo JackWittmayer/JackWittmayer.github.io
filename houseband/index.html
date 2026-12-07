@@ -1513,7 +1513,7 @@
 
 </script>
 <script>
-const PAGE = "9ddb959f46";
+const PAGE = "ebd1060de6";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2006,14 +2006,14 @@ function rowBarsOnly(r) {
     let end = null;
     for (let j = r.i + 1; j < L.lines.length && end == null; j++) { const d = L.lines[j].t != null && sy.chord_at[String(L.lines[j].t)]; if (d && d[0] != null) end = d[0]; }
     if (end != null && end > due[due.length - 1]) {
-      const count = n > 8 ? 8 : 4, bars = [], within = []; for (let k = 0; k < count; k++) { bars.push([]); within.push([]); }
+      const count = n > 8 || (l && l.parts) ? 8 : 4, bars = [], within = []; for (let k = 0; k < count; k++) { bars.push([]); within.push([]); }
       let k = 0, at = 0;
       due.forEach((t, e) => { const x = (t - due[0]) / (end - due[0]) * count; at = Math.max(at, Math.min(count - 1, Math.floor(x + .13)));
         for (let q = 0; q < per[e]; q++) { bars[at].push(r.c[k++]); within[at].push(q ? null : Math.max(0, x - at)); } });      // where in its measure, 0 to 1
       if (bars.every(m => m.length <= 4)) return { bars: bars, at: within, est: false };
     }
   }
-  const count = n > 8 ? 8 : 4, bars = []; for (let k = 0; k < count; k++) bars.push([]);
+  const count = n > 8 || (l && l.parts) ? 8 : 4, bars = []; for (let k = 0; k < count; k++) bars.push([]);
   if (n <= count) r.c.forEach((c, k) => bars[Math.floor(k * count / n)].push(c));
   else {
     const col = []; per.forEach((m, e) => { for (let q = 0; q < m; q++) col.push(l.ch[e][0] || 0); });
@@ -2605,6 +2605,11 @@ function wordTimes(text, start, room, beatMs) {
 /* …and since 2026-12-06 they are: on the Mac mini a listen takes the singing out of the song and finds each word in it
    (house_band/deep.py). A line it was sure of comes with real word times (lyrics.sync.words, keyed by the line's own
    time); any other line still gets the estimate above. Never before the line itself lights. */
+function guessWords(l, lineAt) {
+  const all = lyrics && lyrics.sync && lyrics.sync.word_guess, got = all && l && l.t != null ? all[String(Math.round(l.t))] : null;
+  if (!got || got.length !== (l.x || "").trim().split(/\s+/).length) return null;
+  return got.map(t => lineAt + (t - l.t));
+}
 function heardWords(l, lineAt) {
   const all = lyrics && lyrics.sync && lyrics.sync.words, got = all && l && l.t != null ? all[String(Math.round(l.t))] : null;
   if (!got || got.length !== (l.x || "").trim().split(/\s+/).length) return null;
@@ -2652,7 +2657,7 @@ function lineWords(cur) {          // the line being sung has changed: find its 
     const b = sy.beats; let k = 0; while (k < b.length - 1 && b[k] < lineTimes[cur]) k++;
     const lo = Math.max(0, k - 4), hi = Math.min(b.length - 1, k + 4); if (hi > lo) beatHere = (b[hi] - b[lo]) / (hi - lo);
   }
-  live.wordAt = heardWords(l, lineTimes[cur]) || chordWords(l, wordTimes(l.x, lineTimes[cur], next - lineTimes[cur], beatHere));
+  live.wordAt = heardWords(l, lineTimes[cur]) || chordWords(l, guessWords(l, lineTimes[cur]) || wordTimes(l.x, lineTimes[cur], next - lineTimes[cur], beatHere));
   live.wordEls = Array.from(lineEls[cur].querySelectorAll(".w"));
 }
 function liveWords(pos) {          // light the words sung so far (a handful of class changes a second: fine on the TV)
@@ -3918,7 +3923,7 @@ function liveRhythm(pos, playing) {
         const room = (nxt >= 0 ? lineTimes[nxt] : lineTimes[cur] + 5000) - lineTimes[cur];
         const real = heardWords(l, lineTimes[cur]);
         rh.wordsHeard = !!real;
-        rh.wordAt = real || chordWords(l, wordTimes(rh.lineText, lineTimes[cur], room, rh.beats.length ? rh.beatMs : 450));
+        rh.wordAt = real || chordWords(l, guessWords(l, lineTimes[cur]) || wordTimes(rh.lineText, lineTimes[cur], room, rh.beats.length ? rh.beatMs : 450));
         $("rh-line").innerHTML = words.map(w => `<span>${esc(w)}</span>`).join(" ");
         rh.wordEls = Array.from($("rh-line").children);
       } else $("rh-line").textContent = cur >= 0 ? text(l) : "…";
