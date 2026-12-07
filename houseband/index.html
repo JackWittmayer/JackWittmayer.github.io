@@ -1513,7 +1513,7 @@
 
 </script>
 <script>
-const PAGE = "68a99c0842";
+const PAGE = "9ddb959f46";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2668,14 +2668,16 @@ function liveWords(pos) {          // light the words sung so far (a handful of 
    names written in the chord sheet). When the song map is made from the lyric lines, the lyrics' list comes first: the
    map's parts carry those names, and the arrangement's list can miss one (Perfect had no second verse in it, only an
    "Instrumental" that ran through it, so nothing in the map lit during verse 2: the owner, 2026-12-07). The
-   arrangement's parts are added where the lyrics name nothing near (an instrumental, a bridge with no words, the outro). */
+   arrangement's parts are added where the lyrics name nothing near (an instrumental, a bridge with no words, the outro).
+   The server does the same (house_band/lyrics.py, parts_timeline) and sends the result as lyrics.timeline; this is for a
+   copy of a song made before it did. */
 function partTimes(a) {
   const own = (a && a.timeline) || [], sung = (lyrics && lyrics.timeline) || [];
   const fromLines = lyrics && lyrics.lines && lyrics.lines.some(l => l.s && l.ch && l.ch.length);
   if (!own.length || !sung.length || !fromLines) return own.length ? own : sung;
   const out = sung.map(x => ({ t: x.t, name: x.name }));
   own.forEach(x => {
-    if (sung.some(y => Math.abs(y.t - x.t) < 8000)) return;
+    if (sung.some(y => Math.abs(y.t - x.t) < (normName(y.name) === normName(x.name) ? 8000 : 2500))) return;      // the same part under the lines' own time
     let before = null; out.forEach(y => { if (y.t <= x.t && (!before || y.t > before.t)) before = y; });
     if (!before || normName(before.name) !== normName(x.name)) out.push({ t: x.t, name: x.name });
   });
