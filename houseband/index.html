@@ -385,7 +385,20 @@
   .mrow .times-n { flex: 0 0 2em; margin-left: 6px; color: var(--dim); font-size: 14px; font-weight: 700; }
   .section.live.rowed .m .hold { opacity: .5; }
   #sections .prog .mrow:nth-child(n+3), #sections .prog.win .mrow { display: none; }      /* two lines of a part at a time: mapRowNow moves the pair along */
-  #sections .prog.win .mrow.show { display: flex; }
+  #sections .prog.win .mrow.show { display: contents; }
+  #sections .prog:not([data-rows="0"]) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-gap: 4px; align-items: stretch; }
+  #sections .prog.win .mrow:not(.show) { display: none; }
+  #sections .prog .mgrid { display: contents; }
+  #sections .prog .times-n { grid-column: 1 / -1; margin: 0; font-size: 12px; }
+  #sections .prog .times-n:empty { display: none; }
+  #sections .prog[data-more]::after { grid-column: 1 / -1; margin-top: 0; }
+  #sections .prog .m .c, #sections .prog .m .hold { text-align: left; padding-left: 8px; }
+  #sections .prog .m .bt { text-align: left; padding-left: 10px; }
+  #sections .prog .m .bt.on { color: var(--accent); }
+  body.tv #sections .prog:not([data-rows="0"]) { grid-gap: .35vw; }
+  body.tv #sections .prog .m .c, body.tv #sections .prog .m .hold { padding-left: .6vw; }
+  body.tv #sections .prog .m .bt { padding-left: .75vw; }
+  body.tv #sections .prog .times-n { font-size: .9vw; }
   .prog[data-more]::after { content: attr(data-more); flex: 0 0 100%; font-size: 12px; font-weight: 600; color: var(--dim); margin-top: 2px; }
   .prog .brk { flex-basis: 100%; width: 100%; height: 0; }      /* next four measures start a new line */
   .prog .bar { width: 2px; height: 22px; background: var(--border); border-radius: 1px; margin-right: 6px; }
@@ -1517,7 +1530,7 @@
 
 </script>
 <script>
-const PAGE = "103b41df13";
+const PAGE = "484ba50c47";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1959,6 +1972,7 @@ function renderSheet(a, mode) {
     (s.note ? `<span class="section-note">${esc(s.note)}</span>` : "") + `</div>` +
     `<div class="prog" data-idx="${v.idx}" data-rows="${s.rows ? s.rows.length : 0}"${s.rows && s.rows.length > 2 ? ` data-more="+ ${s.rows.length - 2} more ${s.rows.length === 3 ? "line" : "lines"}"` : ""} data-bars="${s.rows ? 0 : s.progression.filter(c => c === "|").length + 1}">${progHTML(s, name)}</div></div>`).join("");
   live.mapRow = null;
+  Array.from(document.querySelectorAll("#sections .prog")).forEach(p => mapWindow(p, -1));
 
   $("chips").innerHTML = [
     `${Math.round(tm.bpm)} BPM${a.bpm_source && a.bpm_source !== "estimate" ? " (" + a.bpm_source + ")" : ""}`,
@@ -2002,10 +2016,64 @@ function rowBars(r) {
   got.bpb = bpb;
   return got;
 }
+function gridPos(ms) {
+  const b = lyrics.sync.beats, last = b.length - 1;
+  if (ms <= b[0]) return (ms - b[0]) / (b[1] - b[0]);
+  if (ms >= b[last]) return last + (ms - b[last]) / (b[last] - b[last - 1]);
+  let lo = 0, hi = last;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (b[mid] <= ms) lo = mid; else hi = mid; }
+  return lo + (ms - b[lo]) / (b[hi] - b[lo]);
+}
+function gridBeat(ms) {
+  const sy = lyrics.sync, bpb = sy.bpb || 4, beat = Math.round(gridPos(ms)) - (sy.phase || 0), within = ((beat % bpb) + bpb) % bpb;
+  return bpb < 3 ? beat : within === 1 ? beat - 1 : within === bpb - 1 ? beat + 1 : beat;
+}
+function lineBar(j) {
+  const sy = lyrics.sync, line = lyrics.lines[j], bpb = sy.bpb || 4, phase = sy.phase || 0;
+  const sung = Math.round((gridPos(line.t + (sy.lyrics_offset_ms || 0)) - phase) / bpb);
+  const due = sy.chord_at && sy.chord_at[String(line.t)];
+  if (!due || due[0] == null || !line.ch || !line.ch.length) return sung;
+  const first = Math.floor(gridBeat(due[0]) / bpb);
+  return (line.ch[0][0] || 0) <= 1 ? first : Math.min(sung, first);
+}
+function countedBars(r, per, due) {
+  const L = lyrics, sy = L && L.sync, l = r.l;
+  if (!sy || sy.verdict !== "pass" || !sy.beats || sy.beats.length < 9 || !l || l.k !== "l" || l.t == null || !due || per.length !== due.length) return null;
+  if (per.reduce((p, q) => p + q, 0) !== r.c.length) return null;
+  const bpb = sy.bpb || 4, phase = sy.phase || 0, start = lineBar(r.i);
+  let next = -1;
+  for (let j = r.i + 1; j < L.lines.length && next < 0; j++) { const x = L.lines[j]; if (x.t != null && x.k === "l" && x.ch && x.ch.length) next = j; }
+  const spot = due.map(t => { if (t == null) return null; const beat = gridBeat(t); return { bar: Math.floor(beat / bpb) - start, beat: ((beat % bpb) + bpb) % bpb }; });
+  const lastBar = spot.reduce((m, x) => x ? Math.max(m, x.bar) : m, 0);
+  let count = next < 0 ? 4 : lineBar(next) - start;
+  if (count < 1 || count > 8) count = Math.min(8, Math.max(lastBar + 1, Math.ceil((lastBar + 2) / 2) * 2));
+  count = Math.max(count, lastBar + 1);
+  if (count > 8) return null;
+  const bars = [], within = []; for (let k = 0; k < count; k++) { bars.push([]); within.push([]); }
+  let k = 0, at = 0, guessed = false;
+  spot.forEach((x, e) => {
+    let bar, beat = null;
+    if (x) { bar = x.bar; beat = x.beat; }
+    else {
+      guessed = guessed || e > 0;
+      const later = spot.slice(e + 1).filter(Boolean)[0];
+      bar = e === 0 ? 0 : later && later.bar <= at + 1 ? at : at + 1;
+      beat = e === 0 ? 0 : null;
+    }
+    bar = Math.max(at, Math.min(count - 1, Math.max(0, bar)));
+    if (x && bar !== x.bar) beat = null;
+    at = bar;
+    for (let q = 0; q < per[e]; q++) { bars[at].push(r.c[k++]); within[at].push(q || beat == null ? null : beat / bpb); }
+  });
+  if (!bars.every(m => m.length <= 4)) return null;
+  return { bars: bars, at: within, est: guessed };
+}
 function rowBarsOnly(r) {
   const L = lyrics, l = r.l, n = r.c.length, sy = L && L.sync;
   const per = l && l.ch ? l.ch.map(c => String(c[1] || "").split(" ").filter(Boolean).length || 1) : [];      // chords in each entry over the words
   const key = l && l.t != null ? String(l.t) : "", due = sy && sy.chord_at ? sy.chord_at[key] : null, sure = sy && sy.chord_sure ? sy.chord_sure[key] : null;
+  const counted = countedBars(r, per, due);
+  if (counted) return counted;
   if (due && sy.verdict === "pass" && per.length === due.length && per.reduce((p, q) => p + q, 0) === n && due.every(t => t != null) && sure && sure.every(Boolean)) {
     let end = null;
     for (let j = r.i + 1; j < L.lines.length && end == null; j++) { const d = L.lines[j].t != null && sy.chord_at[String(L.lines[j].t)]; if (d && d[0] != null) end = d[0]; }
@@ -2029,14 +2097,15 @@ function rowBarsOnly(r) {
 }
 
 // A row of measures: a box per measure with its chords in it, the chord held through an empty measure shown faint, "×3" after it.
-function measuresHTML(r, chord, name) {
-  const got = rowBars(r); let held = "";
+function measuresHTML(r, chord, name, before) {
+  const got = rowBars(r); let held = before || "";
   const span = (html, from, to) => html.replace(/^<span /, `<span style="grid-column: ${from + 1} / span ${to - from}" `);
   const ticks = on => { let t = ""; for (let k = 0; k < got.bpb; k++) t += `<i class="bt${on.indexOf(k) >= 0 ? " on" : ""}">${k + 1}</i>`; return t; };
   return `<div class="mrow${got.est ? " est" : ""}"${got.est ? ' title="Which measure and beat each chord falls on is an estimate"' : ""}><div class="mgrid">` +
     got.bars.map((m, b) => {
       const starts = got.beats[b];
-      const cell = m.length ? m.map((c, j) => span(chord(c), j ? starts[j] : 0, j + 1 < m.length ? starts[j + 1] : got.bpb)).join("") + ticks(starts)
+      const cell = m.length ? (starts[0] > 0 ? span(`<span class="hold">${esc(name(held)) || "&nbsp;"}</span>`, 0, starts[0]) : "") +
+          m.map((c, j) => span(chord(c), starts[j], j + 1 < m.length ? starts[j + 1] : got.bpb)).join("") + ticks(starts)
         : span(`<span class="hold">${esc(name(held)) || "&nbsp;"}</span>`, 0, got.bpb) + ticks([]);
       if (m.length) held = m[m.length - 1];
       const long = m.some(c => chord(c).replace(/<[^>]+>/g, "").length >= 4) ? 1 : 0, small = Math.min(2, (m.length > 2 ? 2 : m.length === 2 ? 1 : 0) + long);      // a long name (Cadd9) is set smaller too
@@ -2047,7 +2116,7 @@ function measuresHTML(r, chord, name) {
 // Every chord carries the number of its line (data-r) and its plain name (data-c), so the line being played can be lit (mapRowNow).
 function progHTML(sec, name) {
   const chord = (c, r) => `<span class="c" data-r="${r}" data-c="${esc(c)}">${esc(name(c))}</span>`, brk = `<span class="brk"></span>`;
-  if (sec.rows) return sec.rows.map((r, i) => measuresHTML(r, c => chord(c, i), () => "")).join("");      // a chord held into the next measure is not written again: the box stays empty      // from the chords over the lyrics: a row per sung line, drawn measure by measure
+  if (sec.rows) return sec.rows.map((r, i) => measuresHTML(r, c => chord(c, i), h => h ? name(h) : "", i ? sec.rows[i - 1].c[sec.rows[i - 1].c.length - 1] : "")).join("");      // a chord held into the next measure is not written again: the box stays empty      // from the chords over the lyrics: a row per sung line, drawn measure by measure
   const measures = [[]];
   sec.progression.forEach(c => { if (c === "|") measures.push([]); else measures[measures.length - 1].push(c); });
   if (!measures[measures.length - 1].length) measures.pop();
@@ -2757,6 +2826,19 @@ function sheetRowAt(at, el) {
   const shown = rowsOf(el), same = shown.indexOf(rows[mine]);          // no entry is this round exactly: the row with these chords
   return { el: el, row: same };
 }
+function mapWindow(prog, row) {
+  const rows = Array.from(prog.children).filter(m => m.classList.contains("mrow"));
+  if (!rows.length) return;
+  let at = 0;
+  const line = rows.map(m => { const from = Math.floor(at / 4); at += m.querySelectorAll(".m").length; return from; });
+  const lastLine = Math.floor(Math.max(0, at - 1) / 4), now = row >= 0 && row < rows.length ? line[row] : 0;
+  const first = Math.max(0, Math.min(now, lastLine - 1));
+  const shown = rows.filter((m, k) => { const on = line[k] === first || line[k] === first + 1; m.classList.toggle("show", on); return on; });
+  prog.classList.add("win");
+  const from = rows.indexOf(shown[0]) + 1, hidden = rows.length - shown.length;
+  if (!hidden) delete prog.dataset.more;
+  else prog.dataset.more = row >= 0 ? "lines " + from + "–" + (from + shown.length - 1) + " of " + rows.length : "+ " + hidden + " more " + (hidden === 1 ? "line" : "lines");
+}
 function mapRowNow(pos, duration) {
   let el = document.querySelector("#sections .section.live"), prog = el && el.querySelector(".prog");
   let row = -1;
@@ -2785,18 +2867,8 @@ function mapRowNow(pos, duration) {
   Array.from(document.querySelectorAll("#sections .section.rowed")).forEach(sec => sec.classList.remove("rowed"));
   // A part shows two lines of four measures at most (the owner, 2026-12-06: "a long chorus with lots of changes being this
   // massive book"): its first two, and for the part being played the line playing now and the one after it.
-  Array.from(document.querySelectorAll("#sections .prog.win")).forEach(p => {
-    p.classList.remove("win"); Array.from(p.querySelectorAll(".mrow.show")).forEach(m => m.classList.remove("show"));
-    const n = +p.dataset.rows; p.dataset.more = "+ " + (n - 2) + " more " + (n === 3 ? "line" : "lines");
-    if (isTV) scheduleFit();
-  });
-  const rows = prog ? Array.from(prog.children).filter(m => m.classList.contains("mrow")) : [];
-  if (el && row >= 0 && rows.length > 2) {
-    const from = Math.min(row, rows.length - 2);
-    prog.classList.add("win"); rows[from].classList.add("show"); rows[from + 1].classList.add("show");
-    prog.dataset.more = "lines " + (from + 1) + "–" + (from + 2) + " of " + rows.length;
-    if (isTV) scheduleFit();
-  }
+  Array.from(document.querySelectorAll("#sections .prog")).forEach(p => mapWindow(p, p === prog ? row : -1));
+  if (isTV) scheduleFit();
   if (!el || row < 0) return;
   const lit = Array.from(prog.querySelectorAll('.c[data-r="' + row + '"]'));
   if (!lit.length) return;
