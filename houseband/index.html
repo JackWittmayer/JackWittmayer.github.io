@@ -764,6 +764,38 @@
     opacity: 0; transition: opacity .4s; }
   body.mouse #laptop-bar { opacity: 1; }
   #laptop-bar button { padding: 5px 12px; font-size: 13px; }
+  body.tablet main, body.tablet .tabs { max-width: none; }
+  body.tablet .lyrics .ly { font-size: 22px; }
+  body.tablet .lyrics .ly.gap { font-size: 17px; }
+  @media (orientation: portrait) {
+    body.tablet .lyrics { max-height: 46vh; }
+  }
+  @media (min-width: 900px) and (orientation: landscape) {
+    body.tablet:not(.dev-open):not(.no-lyrics) { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+    body.tablet:not(.dev-open):not(.no-lyrics) .tabs { flex: 0 0 auto; margin-top: 8px; }
+    body.tablet:not(.dev-open):not(.no-lyrics) .wrap { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+    body.tablet:not(.dev-open):not(.no-lyrics) main { flex: 1 1 0; min-height: 0; flex-direction: row; padding: 10px 14px 10px; margin: 0; width: 100%; }
+    body.tablet:not(.dev-open):not(.no-lyrics) .col { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+    body.tablet:not(.dev-open):not(.no-lyrics) .col::-webkit-scrollbar { display: none; }
+    body.tablet:not(.dev-open):not(.no-lyrics) .col > * { flex-shrink: 0; }
+    body.tablet:not(.dev-open):not(.no-lyrics) #col-left { flex: 5 1 0; margin-right: 12px; scroll-behavior: smooth; }
+    body.tablet:not(.dev-open):not(.no-lyrics) #col-right { flex: 7 1 0; }
+    body.tablet:not(.dev-open):not(.no-lyrics) #chords-card { margin-bottom: 0; }
+    body.tablet:not(.dev-open):not(.no-lyrics) #map-card { margin-bottom: 12px; }
+    body.tablet:not(.dev-open):not(.no-lyrics) .chords { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+    body.tablet:not(.dev-open):not(.no-lyrics) .chord svg { width: 70px; height: 83px; }
+    body.tablet:not(.dev-open):not(.no-lyrics) .chord .name { font-size: 18px; }
+    body.tablet:not(.dev-open):not(.no-lyrics) #map-card { flex: 1 1 200px; min-height: 200px; overflow-y: auto; overscroll-behavior: contain; scroll-behavior: smooth; scrollbar-width: none; }
+    body.tablet:not(.dev-open):not(.no-lyrics) #map-card::-webkit-scrollbar { display: none; }
+    body.tablet:not(.dev-open):not(.no-lyrics) #lyrics-card { flex: 1 0 260px; min-height: 0; display: flex; flex-direction: column; }
+    body.tablet:not(.dev-open):not(.no-lyrics) #lyrics-card.hidden { display: none; }
+    body.tablet:not(.dev-open):not(.no-lyrics) .lyrics { flex: 1 1 0; min-height: 0; max-height: none; padding: 13vh 0; }
+    body.tablet:not(.dev-open):not(.no-lyrics) #lyrics-card { overflow: hidden; }
+    body.tablet:not(.dev-open):not(.no-lyrics) .lyrics.unsynced { padding: 0; }
+    body.tablet:not(.dev-open):not(.no-lyrics) #details { margin-bottom: 0; }
+    body.tablet:not(.dev-open):not(.no-lyrics) #strum-card .strum { max-width: 520px; }
+  }
+
 </style>
 </head>
 <body class="rb">
@@ -1545,7 +1577,7 @@
 
 </script>
 <script>
-const PAGE = "06b3236f78";
+const PAGE = "95aa50dd7d";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1572,6 +1604,14 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 if (isTV) { document.body.classList.add("tv"); $("now-card").appendChild($("strip")); }
+const isTablet = !isTV && (/[?&]tablet=1/.test(location.search) ||
+  (!!window.matchMedia && matchMedia("(any-pointer: coarse)").matches && Math.min(screen.width, screen.height) >= 600));
+if (isTablet) {
+  document.body.classList.add("tablet");
+  $("col-left").appendChild($("map-card"));
+  ["strum-card", "now-card"].forEach(id => $("col-right").insertBefore($(id), $("col-right").firstChild));
+}
+const tabletColumns = () => isTablet && getComputedStyle($("col-left")).display === "flex";
 
 /* TV: which card sits in which column. With lyrics: chords left, song right. Without: the song map gets the right. */
 let tvLayout = "";
@@ -2902,6 +2942,13 @@ function liveSection(pos) {
     const up = !foundNext && !!nextName && (ownNext ? el.dataset.x === ownNext : el.dataset.n === nextName); if (up) foundNext = true;
     el.classList.toggle("live", on); el.classList.toggle("upnext", up);
   });
+  if (tabletColumns()) {
+    const liveEl = document.querySelector("#sections .section.live"), box = $("map-card");
+    if (liveEl && liveEl !== live.followed) {
+      live.followed = liveEl;
+      box.scrollTop += liveEl.getBoundingClientRect().top - box.getBoundingClientRect().top - 10;
+    }
+  }
   if (isTV) {
     const liveEl = document.querySelector("#sections .section.live");
     if (liveEl && !document.body.classList.contains("compact-map")) {
