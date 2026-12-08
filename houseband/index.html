@@ -395,6 +395,10 @@
   #sections .prog .m .c, #sections .prog .m .hold { text-align: left; padding-left: 8px; }
   #sections .prog .m .bt { text-align: left; padding-left: 10px; }
   #sections .prog .m .bt.on { color: var(--accent); }
+  #sections .prog .m.halves .bt { padding-left: 0; text-align: center; font-size: 9px; }
+  #sections .prog .m.halves .c, #sections .prog .m.halves .hold { padding-left: 2px; overflow: visible; }
+  body.tv #sections .prog .m.halves .bt { padding-left: 0; font-size: .7vw; }
+  body.tv #sections .prog .m.halves .c, body.tv #sections .prog .m.halves .hold { padding-left: .2vw; }
   body.tv #sections .prog:not([data-rows="0"]) { grid-gap: .35vw; }
   body.tv #sections .prog .m .c, body.tv #sections .prog .m .hold { padding-left: .6vw; }
   body.tv #sections .prog .m .bt { padding-left: .75vw; }
@@ -1530,7 +1534,7 @@
 
 </script>
 <script>
-const PAGE = "484ba50c47";
+const PAGE = "37164cfc6c";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1783,7 +1787,58 @@ function view(a, mode) {
   // the arrangement's own list (made separately, simplified) is only used for a song whose lyrics carry no chords.
   const own = (lyrics && lyrics.shapes && lyrics.shapes[v.idx]) || lineShapes(v);
   if (own && own.length) v.chords = own;
+  const heard = heardSections(v.idx);
+  if (heard) v.sections = heard;
   return v;
+}
+function heardSections(idx) {
+  const map = lyrics && lyrics.sync && lyrics.sync.map;
+  if (!map || !map.parts || !map.parts.length) return null;
+  return map.parts.map(part => {
+    const progression = []; let lines = 0;
+    part.runs.forEach(run => { lines += Math.ceil(run.bars.length / 4);
+      run.bars.forEach(bar => { if (progression.length) progression.push("|"); bar.c.forEach(c => progression.push(c[idx] || c[1])); }); });
+    return { name: part.name, note: "", heard: { runs: part.runs, half: part.half, bpb: map.bpb, idx: idx, lines: lines }, progression: progression };
+  });
+}
+function heardBarHTML(bar, heard, name, line) {
+  const idx = heard.idx, places = heard.half ? heard.bpb * 2 : heard.bpb, col = c => heard.half ? c[0] : c[0] >> 1;
+  const span = (html, from, to) => html.replace(/^<span /, `<span style="grid-column: ${from + 1} / span ${Math.max(1, to - from)}" `);
+  const held = bar.h ? name(bar.h[idx - 1] || bar.h[0]) : "", starts = bar.c.map(col);
+  let ticks = "";
+  for (let k = 0; k < places; k++) ticks += `<i class="bt${starts.indexOf(k) >= 0 ? " on" : ""}">${heard.half ? (k % 2 ? "+" : k / 2 + 1) : k + 1}</i>`;
+  const shown = bar.c.map(c => c[idx] || c[1]);
+  const cells = (!bar.c.length || starts[0] > 0 ? span(`<span class="hold">${(bar.c.length && starts[0] * (heard.half ? 1 : 2) < 3 ? "" : esc(held)) || "&nbsp;"}</span>`, 0, bar.c.length ? starts[0] : places) : "") +
+    shown.map((c, j) => span(`<span class="c" data-r="${line}" data-c="${esc(c)}">${esc(name(c))}</span>`, starts[j], j + 1 < starts.length ? starts[j + 1] : places)).join("");
+  const long = shown.some(c => name(c).length >= 4) ? 1 : 0, small = Math.min(2, (shown.length > 2 ? 2 : shown.length === 2 ? 1 : 0) + long);
+  return `<span class="m${small === 1 ? " m2" : small === 2 ? " m3" : ""}${heard.half ? " halves" : ""}" style="grid-template-columns: repeat(${places}, minmax(0, 1fr))">${cells}${ticks}</span>`;
+}
+function heardHTML(sec, name) {
+  let line = 0, html = "";
+  sec.heard.runs.forEach(run => {
+    for (let from = 0; from < run.bars.length; from += 4) {
+      const last = from + 4 >= run.bars.length;
+      html += `<div class="mrow"><div class="mgrid">` + run.bars.slice(from, from + 4).map(bar => heardBarHTML(bar, sec.heard, name, line)).join("") +
+        `</div><span class="times-n">${last && run.n > 1 ? "×" + run.n : ""}</span></div>`;
+      line++;
+    }
+  });
+  return html;
+}
+function heardRowAt(pos) {
+  const sy = lyrics && lyrics.sync, map = sy && sy.map;
+  if (!map || !sy.beats || sy.beats.length < 2) return null;
+  const bar = Math.floor((gridPos(pos - syncOffset()) - (sy.phase || 0) + .3) / map.bpb);
+  let found = null;
+  map.at.forEach(x => { if (bar >= x[0] && bar < x[1]) found = x; });
+  if (!found) return null;
+  let inside = bar - found[0], line = 0, row = -1;
+  map.parts[found[2]].runs.forEach(run => {
+    const size = run.bars.length, whole = size * run.n;
+    if (row < 0 && inside < whole) row = line + Math.floor((inside % size) / 4);
+    inside -= whole; line += Math.ceil(size / 4);
+  });
+  return { part: found[2], row: row < 0 ? Math.max(0, line - 1) : row };
 }
 function lineShapes(v) {
   const L = lyrics; if (!L || !L.lines) return null;
@@ -1845,7 +1900,7 @@ function sheetMap(idx) {
 // Chords over the lyrics that the song map's part doesn't have, or the other way round: [] when they agree.
 function mapMismatch() {
   const L = lyrics, off = [];
-  if (!L || !L.chords_from || !lineEls.length) return off;
+  if (!L || !L.chords_from || !lineEls.length || document.querySelector("#sections .prog[data-heard]")) return off;
   // Every time a part comes round, the chords over its lines must be, in order, the chords of one part of that name
   // in the map (repeats of a row aside). Until 2026-12-06 only each part's first time was looked at, and only which
   // chords, not their order: Kryptonite's third verse (Am F G Am Dm E) sat under a map that said Verse: Am F G.
@@ -1970,7 +2025,7 @@ function renderSheet(a, mode) {
   $("sections").innerHTML = v.sections.map((s, i) => `<div class="section" data-n="${esc(normName(s.name))}" data-x="${esc(exactName(s.name))}">` +
     `<div class="section-head"><span class="section-name">${esc(s.name)}</span>` +
     (s.note ? `<span class="section-note">${esc(s.note)}</span>` : "") + `</div>` +
-    `<div class="prog" data-idx="${v.idx}" data-rows="${s.rows ? s.rows.length : 0}"${s.rows && s.rows.length > 2 ? ` data-more="+ ${s.rows.length - 2} more ${s.rows.length === 3 ? "line" : "lines"}"` : ""} data-bars="${s.rows ? 0 : s.progression.filter(c => c === "|").length + 1}">${progHTML(s, name)}</div></div>`).join("");
+    `<div class="prog" data-idx="${v.idx}"${s.heard ? " data-heard" : ""} data-rows="${s.heard ? s.heard.lines : s.rows ? s.rows.length : 0}"${s.rows && s.rows.length > 2 ? ` data-more="+ ${s.rows.length - 2} more ${s.rows.length === 3 ? "line" : "lines"}"` : ""} data-bars="${s.rows ? 0 : s.progression.filter(c => c === "|").length + 1}">${progHTML(s, name)}</div></div>`).join("");
   live.mapRow = null;
   Array.from(document.querySelectorAll("#sections .prog")).forEach(p => mapWindow(p, -1));
 
@@ -2116,6 +2171,7 @@ function measuresHTML(r, chord, name, before) {
 // Every chord carries the number of its line (data-r) and its plain name (data-c), so the line being played can be lit (mapRowNow).
 function progHTML(sec, name) {
   const chord = (c, r) => `<span class="c" data-r="${r}" data-c="${esc(c)}">${esc(name(c))}</span>`, brk = `<span class="brk"></span>`;
+  if (sec.heard) return heardHTML(sec, name);
   if (sec.rows) return sec.rows.map((r, i) => measuresHTML(r, c => chord(c, i), h => h ? name(h) : "", i ? sec.rows[i - 1].c[sec.rows[i - 1].c.length - 1] : "")).join("");      // a chord held into the next measure is not written again: the box stays empty      // from the chords over the lyrics: a row per sung line, drawn measure by measure
   const measures = [[]];
   sec.progression.forEach(c => { if (c === "|") measures.push([]); else measures[measures.length - 1].push(c); });
@@ -2574,9 +2630,10 @@ function liveAmpChange(raw, s) {
 const HW_WINDOW_MS = 7000, HW_REBASE_MS = 4000, HW_GLIDE_MS = 450;
 const HW_COLORS = ["#f0a04b", "#7cc4ff", "#7fd68b", "#f07bb5", "#c9a2ff", "#f0d34b", "#5fd7c8", "#ff8a6b"];
 const RB_COLORS = ["#3ddc5a", "#ff4b4b", "#ffcf2e", "#4a9dff", "#ff9a1f", "#c77dff", "#3fe0d0", "#ff7ab8"];   // the five lane colours first
+const SHOW_HIGHWAY = false;
 let hwBlocks = [], hwEls = [], hwBase = -1e9, hwWidth = 0, hwGlideAt = -1e9, hwGlidePos = 0, hwGliding = false;
 function buildHighway() {
-  const show = chordTimes.length > 0 && !!arrangement;
+  const show = SHOW_HIGHWAY && chordTimes.length > 0 && !!arrangement;
   $("highway").classList.toggle("hidden", !show);
   $("hero").classList.toggle("has-live", show);
   hwBlocks = []; hwEls = []; hwBase = -1e9; hwWidth = 0;
@@ -2842,7 +2899,16 @@ function mapWindow(prog, row) {
 function mapRowNow(pos, duration) {
   let el = document.querySelector("#sections .section.live"), prog = el && el.querySelector(".prog");
   let row = -1;
-  if (prog && +prog.dataset.rows) {
+  const heard = document.querySelector("#sections .prog[data-heard]") ? heardRowAt(pos) : null;
+  if (heard && $("sections").children[heard.part]) {
+    const now = $("sections").children[heard.part];
+    if (now !== el) {
+      if (el) el.classList.remove("live");
+      now.classList.add("live"); now.classList.remove("upnext");
+      if (isTV) scheduleFit();
+    }
+    el = now; prog = el.querySelector(".prog"); row = heard.row;
+  } else if (prog && +prog.dataset.rows) {
     const ask = live.line + "|" + el.dataset.x + "|" + prog.dataset.idx;
     if (live.mapAsk !== ask) { live.mapAsk = ask; live.mapAns = sheetRowAt(live.line, el); }
     row = live.mapAns.row;
