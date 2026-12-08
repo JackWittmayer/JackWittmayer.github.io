@@ -219,6 +219,10 @@
   .times { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); margin-top: 4px; font-variant-numeric: tabular-nums; }
   .cast-row { display: flex; flex-wrap: wrap; align-items: center; margin-top: 10px; }
   .cast-row button { padding: 6px 12px; font-size: 14px; margin-right: 8px; }
+  .scroll-row { display: flex; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .scroll-row button { padding: 6px 12px; font-size: 14px; margin-right: 8px; }
+  .scroll-row button:disabled { opacity: .35; }
+  body.tv .scroll-row { display: none; }
   .cast-msg { font-size: 13px; color: var(--dim); }
 
   /* QR code for friends: top-right corner of the TV at all times; on the owner's phone under Details */
@@ -890,6 +894,12 @@
       <button class="pill hidden" id="rh-tempo-back" type="button">Back to the music</button>
       <span class="dev-msg" id="rh-tempo-msg" style="flex: 1 1 12em">Slide to practise slower or faster: Spotify pauses, this screen keeps going at that speed.</span>
     </div>
+    <div class="rh-row"><span class="rh-k">TV scroll</span>
+      <button class="pill" id="tv-scroll-go" type="button">Start</button>
+      <button class="pill" id="tv-scroll-stop" type="button">Stop</button>
+      <button class="pill hidden" id="tv-scroll-back" type="button">Back to the music</button>
+      <span class="dev-msg" id="tv-scroll-msg" style="flex: 1 1 12em"></span>
+    </div>
     <div class="rh-row">
       <button class="rh-tap" id="rh-tap" type="button">Tap the beat</button>
       <button class="pill on heard-only" id="rh-tap-auto" type="button" title="Move the beat to fit the taps">Auto-fit</button>
@@ -1067,6 +1077,11 @@
       </div>
       <div class="progress"><div id="bar"></div></div>
       <div class="times"><span id="elapsed">0:00</span><span id="device"></span><span id="total">0:00</span></div>
+      <div class="scroll-row hidden" id="scroll-row">
+        <button class="secondary" id="scroll-go" type="button">Start scroll</button>
+        <button class="secondary" id="scroll-stop" type="button">Stop scroll</button>
+        <button class="secondary hidden" id="scroll-back" type="button">Back to the music</button>
+      </div>
       <div class="join" id="join"><span id="cloud-qr" style="margin:0"></span><span>Scan to follow along</span></div>
       <div class="cast-row tv-hide house-only">
         <button class="secondary" id="cast" type="button">Cast to TV</button>
@@ -1577,7 +1592,7 @@
 
 </script>
 <script>
-const PAGE = "4b9602c4a1";
+const PAGE = "f5178522ad";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1664,17 +1679,33 @@ let userScrolledAt = -1e9, lineChangedAt = 0;
 /* ---------- playback clock: smooth between polls, jump on seeks ---------- */
 /* Practice tempo (Developer tab's slider): this screen runs the song by itself at a chosen share of its speed. Spotify
    is paused meanwhile (its sound would no longer fit), and what it reports is ignored until "Back to the music". */
-let free = { on: false, rate: 1, id: null };
+let free = { on: false, rate: 1, id: null, stopped: false, by: "" };
+let tvScrollSaid = 0;
 function rawPos() { return clock.playing ? clock.base + (performance.now() - clock.at) * (free.on ? free.rate : 1) : clock.base; }
 function freeSet(rate) {
   if (!state || !state.track) return false;
   const first = !free.on || free.id !== state.track.id;
   clock = { base: Math.max(0, rawPos()), at: performance.now(), playing: true, id: state.track.id };
-  free = { on: true, rate, id: state.track.id };
+  free = { on: true, rate, id: state.track.id, stopped: false, by: "" };
   state.playing = true;
   return first;
 }
-function freeOff() { if (!free.on) return; clock = { base: rawPos(), at: performance.now(), playing: clock.playing, id: clock.id }; free = { on: false, rate: 1, id: null }; }
+function freeStop() {
+  if (!state || !state.track) return;
+  clock = { base: Math.max(0, rawPos()), at: performance.now(), playing: false, id: state.track.id };
+  free = { on: true, rate: free.on && free.id === state.track.id ? free.rate : 1, id: state.track.id, stopped: true, by: "" };
+  state.playing = false;
+}
+function scrollTake(s, sent, got) {
+  if (!isTV) return;
+  const held = s.scroll, t = s.track || (state && state.track);
+  if (!held || !t || held.id !== t.id) { if (free.on && free.by === "dev") freeOff(); return; }
+  const pos = held.pos_ms + (held.running ? ((held.now - held.at) * 1000 + (got - sent) / 2) * held.rate : 0);
+  const same = free.on && free.by === "dev" && free.id === t.id && free.rate === held.rate && free.stopped === !held.running;
+  if (!same || Math.abs(pos - rawPos()) > 400) { clock = { base: pos, at: got, playing: held.running, id: t.id }; clockTrim = 0; }
+  free = { on: true, rate: held.rate, id: t.id, stopped: !held.running, by: "dev" };
+}
+function freeOff() { if (!free.on) return; clock = { base: rawPos(), at: performance.now(), playing: clock.playing, id: clock.id }; free = { on: false, rate: 1, id: null, stopped: false, by: "" }; }
 function songPos() { return rawPos() + clockTrim; }
 /* When this very window makes the sound (its own Spotify player: the laptop and the website), the player itself says
    where the song is, to a few ms. That beats Spotify's reported position (0.1 to 0.3 s out), which is then ignored. */
@@ -2583,6 +2614,7 @@ document.addEventListener("mousemove", () => {
 function render() {
   const s = state; if (!s) return;
   const t = s.track;
+  scrollShow();
   if (t) {
     $("title").textContent = t.title;
     $("artist").textContent = t.artists.join(", ");
@@ -3161,6 +3193,11 @@ async function poll() {
       let last = 0; try { last = +sessionStorage.getItem("reloaded") || 0; } catch (e) {}
       if (Date.now() - last > 6000) { try { sessionStorage.setItem("reloaded", Date.now()); } catch (e) {} location.reload(); return; }
     }
+    scrollTake(s, sent, got);
+    if (free.on && !s.track && state && state.track && state.track.id === free.id && rawPos() < (state.track.duration_ms || 1e9)) {
+      state.playing = !free.stopped; state.scroll = s.scroll; render();
+      polling = false; pollTimer = setTimeout(poll, 2000); return;
+    }
     if ("lyrics" in s) { lyrics = s.lyrics; lyricsVersion = s.lyrics_version || ""; }
     if ("arrangement" in s) { arrangement = s.arrangement; arrangementVersion = s.arrangement_version || ""; }
     if (state && s.track && state.track && s.track.id !== state.track.id) userScrolledAt = -1e9;
@@ -3171,7 +3208,7 @@ async function poll() {
     if (held && s.track && held.id === s.track.id && performance.now() < held.until) s.prefs = Object.assign({}, s.prefs, held.values);
     if (state && (s.clock || "") !== (state.clock || "")) clockTrim = 0;
     if (free.on) {      // practice tempo goes on through Spotify's "paused"; another song, or the end of this one, ends it
-      if (s.track && s.track.id === free.id && rawPos() < (s.track.duration_ms || 1e9)) s.playing = true; else { freeOff(); freeShow(); }
+      if (s.track && s.track.id === free.id && rawPos() < (s.track.duration_ms || 1e9)) s.playing = !free.stopped; else { freeOff(); freeShow(); }
     }
     state = s; updateClock(s, sent, got); ampTake(s.amp); laptopTake(s.laptop); render();
   } catch (e) { /* server restarting or wifi blip: keep last state */ }
@@ -4422,6 +4459,7 @@ $("rh-tempo").addEventListener("input", () => {
   if (!state || !state.track) { $("rh-tempo").value = 100; $("rh-tempo-msg").textContent = "Play a song first."; return; }
   const first = freeSet(+$("rh-tempo").value / 100);
   freeShow(); render();
+  if (state.scroll && state.scroll.running && state.scroll.id === state.track.id) tvScroll("start");
   if (first) {
     $("rh-tempo-msg").textContent = "Pausing Spotify… this screen keeps going (other screens stop with Spotify).";
     post("/api/dev/transport", { do: "pause" }).then(r => { $("rh-tempo-msg").textContent = r.ok ? "Spotify is paused. This screen keeps going at your speed; other screens stop with Spotify." : "Couldn’t pause Spotify: " + r.error; })
@@ -4436,6 +4474,33 @@ $("rh-tempo-back").addEventListener("click", () => {
   post("/api/dev/transport", { do: "resume", position_ms: at }).then(r => { $("rh-tempo-msg").textContent = r.ok ? "Back with the music." : "Couldn’t start Spotify: " + r.error; setTimeout(freeShow, 5000); poll(); })
     .catch(() => { $("rh-tempo-msg").textContent = "Couldn’t reach the server."; });
 });
+function scrollShow() {
+  const t = state && state.track, moving = !!(t && state.playing), held = state && state.scroll;
+  $("scroll-row").classList.toggle("hidden", !t);
+  $("scroll-go").disabled = !t || moving;
+  $("scroll-stop").disabled = !t || !moving;
+  $("scroll-back").classList.toggle("hidden", !free.on);
+  $("tv-scroll-back").classList.toggle("hidden", !held);
+  if (!tvScrollSaid || performance.now() - tvScrollSaid > 4000) $("tv-scroll-msg").textContent = !held ? "The TV follows Spotify. Start runs it by itself from where this screen is, at the tempo above, even with Spotify paused."
+    : held.running ? `The TV is scrolling by itself at ${Math.round(held.rate * 100)}%.` : "The TV is stopped.";
+}
+function tvScroll(what) {
+  if (!state || !state.track) { $("tv-scroll-msg").textContent = "Play a song first."; tvScrollSaid = performance.now(); return; }
+  const t = state.track;
+  post("/api/dev/scroll", { do: what, id: t.id, pos_ms: Math.max(0, Math.round(songPos())), rate: free.on && free.id === t.id ? free.rate : 1, duration_ms: t.duration_ms || 0 })
+    .then(r => { if (r.ok) { tvScrollSaid = 0; state.scroll = r.scroll; scrollShow(); } else { $("tv-scroll-msg").textContent = "Couldn’t reach the TV: " + r.error; tvScrollSaid = performance.now(); } })
+    .catch(() => { $("tv-scroll-msg").textContent = "Couldn’t reach the server."; tvScrollSaid = performance.now(); });
+}
+$("tv-scroll-go").addEventListener("click", () => tvScroll("start"));
+$("tv-scroll-stop").addEventListener("click", () => tvScroll("stop"));
+$("tv-scroll-back").addEventListener("click", () => tvScroll("off"));
+$("scroll-go").addEventListener("click", () => {
+  if (!state || !state.track) return;
+  freeSet(free.on && free.id === state.track.id ? free.rate : 1);
+  freeShow(); render();
+});
+$("scroll-stop").addEventListener("click", () => { if (!state || !state.track) return; freeStop(); freeShow(); render(); });
+$("scroll-back").addEventListener("click", () => { freeOff(); freeShow(); render(); poll(); });
 function tapBeat(stamp) {
   if (free.on) { $("rh-tap-msg").textContent = "Taps are off at a practice tempo (there is no music to tap to)."; return; }
   if (!rh.on || !state || !state.playing || !state.track) return;
