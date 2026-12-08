@@ -1294,22 +1294,24 @@
     return kept;
   }
   let storeError = "";
-  const jam = { lead: null, setAt: 0, people: [], who: "", old: false, wanted: {}, offered: {} };
+  const jam = { lead: null, setAt: 0, people: [], who: "", old: false, oldAt: 0, wanted: {}, offered: {} };
+  const jamTry = () => !jam.old || Date.now() - jam.oldAt > 30000;
+  const jamMissing = e => { if (e.status === 404) { jam.old = true; jam.oldAt = Date.now(); } };
   function jamTake(got, sent, back) {
     if (got.people) jam.people = got.people;
     if (got.lead && (!jam.lead || got.lead.seq !== jam.lead.seq)) { jam.lead = got.lead; jam.setAt = back - (back - sent) / 2 - (got.lead_age_ms || 0); }
   }
   async function follow() {
-    if (!jam.old) {
-      try { return await rpc("hb_jam", { k: myKey, who: jam.who }); }
-      catch (e) { if (e.status !== 404) throw e; jam.old = true; }
+    if (jamTry()) {
+      try { const got = await rpc("hb_jam", { k: myKey, who: jam.who }); jam.old = false; return got; }
+      catch (e) { if (e.status !== 404) throw e; jamMissing(e); }
     }
     return rpc("hb_follow", { k: myKey });
   }
   async function jamLook() {
-    if (!jam.old) {
-      try { const sent = Date.now(), got = await rpc("hb_jam", { k: myKey, who: jam.who }); jamTake(got, sent, Date.now()); }
-      catch (e) { if (e.status === 404) jam.old = true; }
+    if (jamTry()) {
+      try { const sent = Date.now(), got = await rpc("hb_jam", { k: myKey, who: jam.who }); jam.old = false; jamTake(got, sent, Date.now()); }
+      catch (e) { jamMissing(e); }
     }
     setTimeout(jamLook, document.hidden ? 15000 : 2000);
   }
@@ -1745,7 +1747,7 @@
 
 </script>
 <script>
-const PAGE = "ce4d204c20";
+const PAGE = "400610ed58";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
