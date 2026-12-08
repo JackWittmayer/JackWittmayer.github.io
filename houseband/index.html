@@ -1268,6 +1268,7 @@
   const role = hostKey ? "host" : store.get("guest", null) ? "guest" : "none";
   const myKey = hostKey || store.get("guest", null);
   const wantScreen = query.get("screen") || store.get("screen", null);
+  const remote = role === "host" && query.get("screen") === "remote";
   const here = location.origin + location.pathname;
 
   // ---------- the store ----------
@@ -1293,6 +1294,88 @@
     return kept;
   }
   let storeError = "";
+  const jam = { lead: null, setAt: 0, people: [], who: "", old: false, wanted: {}, offered: {} };
+  function jamTake(got, sent, back) {
+    if (got.people) jam.people = got.people;
+    if (got.lead && (!jam.lead || got.lead.seq !== jam.lead.seq)) { jam.lead = got.lead; jam.setAt = back - (back - sent) / 2 - (got.lead_age_ms || 0); }
+  }
+  async function follow() {
+    if (!jam.old) {
+      try { return await rpc("hb_jam", { k: myKey, who: jam.who }); }
+      catch (e) { if (e.status !== 404) throw e; jam.old = true; }
+    }
+    return rpc("hb_follow", { k: myKey });
+  }
+  async function jamLook() {
+    if (!jam.old) {
+      try { const sent = Date.now(), got = await rpc("hb_jam", { k: myKey, who: jam.who }); jamTake(got, sent, Date.now()); }
+      catch (e) { if (e.status === 404) jam.old = true; }
+    }
+    setTimeout(jamLook, document.hidden ? 15000 : 2000);
+  }
+  function shownLead() {
+    const held = jam.lead;
+    if (!held) return null;
+    const age = (Date.now() - jam.setAt) / 1000;
+    if (!held.off && age > 3 * 3600) return { seq: held.seq + 1, off: true, by: "Spotify" };
+    return Object.assign({}, held, { at: 0, now: age });
+  }
+  function lengthOf(id) {
+    const song = (songs[id] || {}).song || {}, lines = (song.lyrics || {}).lines || [], last = lines.length ? +lines[lines.length - 1].t || 0 : 0;
+    return song.duration_ms || (last ? last + 15000 : 240000);
+  }
+  function chosenTrack(id) {
+    const song = (songs[id] || {}).song || {}, seen = jam.offered[id] || {}, led = jam.lead && jam.lead.id === id ? jam.lead : {};
+    const spot = [now.track, now.last].find(t => t && t.id === id) || {};
+    return { id, title: song.title || seen.title || led.title || spot.title || "Loading…", artists: song.artists || seen.artists || led.artists || spot.artists || [],
+      album: spot.album || seen.album || "", year: spot.year || "", art: spot.art || null,
+      duration_ms: spot.duration_ms || seen.duration_ms || led.duration_ms || lengthOf(id), progress_ms: 0, is_playing: false, device: "", fetched_at: Date.now() / 1000 };
+  }
+  function wantSong(id) {
+    const kept = songs[id];
+    loadSong(id, !!(kept && !kept.song && !kept.asking && Date.now() - kept.asked > 5000)).then(got => {
+      if (got.known || got.asking || jam.old || !/^L[0-9]{1,12}$/.test(id) || Date.now() - (jam.wanted[id] || 0) < 60000) return;
+      jam.wanted[id] = Date.now();
+      rpc("hb_want", { k: myKey, song: id }).catch(() => {});
+    });
+  }
+  async function lead(told) {
+    const by = String(told.by || "").trim().replace(/\s+/g, " ").slice(0, 24) || "Someone";
+    let shaped = { off: true, by };
+    if (!told.off) {
+      if (!told.id) return { ok: false, error: "no song" };
+      const t = chosenTrack(String(told.id).slice(0, 64));
+      shaped = { id: t.id, pos_ms: Math.max(0, +told.pos_ms || 0), rate: Math.min(2, Math.max(0.25, +told.rate || 1)), running: !!told.running,
+        duration_ms: Math.max(0, +told.duration_ms || 0) || t.duration_ms, by, title: String(t.title).slice(0, 200), artists: t.artists.slice(0, 6) };
+    }
+    try {
+      const sent = Date.now(), got = await rpc("hb_lead", { k: myKey, new_lead: shaped });
+      jamTake(got, sent, Date.now());
+      return { ok: true, lead: shownLead() };
+    } catch (e) { return { ok: false, error: e.status === 404 ? "sharing isn’t switched on yet" : "can’t reach the song store" }; }
+  }
+  const plain = text => String(text || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  async function find(asked) {
+    const [ready, more] = await Promise.all([
+      rpc("hb_find", { k: myKey, q: asked.slice(0, 80) }).catch(() => []),
+      fetch("https://lrclib.net/api/search?q=" + encodeURIComponent(asked.slice(0, 80))).then(r => r.ok ? r.json() : []).catch(() => [])]);
+    const have = {}, list = [];
+    (Array.isArray(ready) ? ready : []).forEach(song => {
+      have[plain(song.title) + "|" + plain((song.artist || "").split(", ")[0])] = true;
+      list.push({ id: song.id, title: song.title || "", artist: song.artist || "", ready: true });
+    });
+    const untidy = r => { const title = plain(r.trackName), artist = plain(r.artistName);
+      return (title === artist || (artist && title.indexOf(artist) >= 0) ? 4 : 0) + (/ - /.test(r.trackName || "") ? 2 : 0) + (r.syncedLyrics ? 0 : 1); };
+    (Array.isArray(more) ? more : []).slice().sort((a, b) => untidy(a) - untidy(b)).forEach(r => {
+      const title = (r.trackName || "").trim(), artist = (r.artistName || "").trim(), name = plain(title) + "|" + plain(artist);
+      if (!title || !artist || !r.id || have[name]) return;
+      have[name] = true;
+      const id = "L" + r.id;
+      jam.offered[id] = { id, title, artists: [artist], album: r.albumName || "", duration_ms: Math.round((r.duration || 0) * 1000) };
+      list.push({ id, title, artist, ready: false });
+    });
+    return { songs: list.slice(0, 45) };
+  }
 
   // ---------- Spotify, straight from the browser (the host only) ----------
   const randomText = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"[b % 62]).join("");
@@ -1344,7 +1427,7 @@
   // `now` is what both kinds of visitor end up with: the track (with where it was, and when on this device's clock),
   // whether it plays, and the next song.
   const now = { track: null, playing: false, error: null, next: null, last: null, look: store.get("look", "rockband"), level: store.get("level", "open") };
-  let queueFor = "", queueRead = 0, upcoming = [], guestBox = null, failures = 0;
+  let queueFor = "", queueRead = 0, upcoming = [], guestBox = null, failures = 0, spotLive;
 
   async function hostLook() {
     try {
@@ -1354,6 +1437,9 @@
         device: (player.device || {}).name || "", fetched_at: (sent + took / 2) / 1000 }) : null;
       now.playing = !!(now.track && now.track.is_playing);
       now.error = null; failures = 0;
+      const live = now.playing ? now.track.id : null;
+      if (spotLive !== undefined && live && live !== spotLive && jam.lead && !jam.lead.off) lead({ off: true, by: "Spotify" });
+      spotLive = live;
       if (now.track) {
         const changed = queueFor !== now.track.id;
         now.last = now.track;
@@ -1395,7 +1481,8 @@
   }
   async function guestLook() {
     try {
-      const sent = Date.now(), got = await rpc("hb_follow", { k: myKey }), back = Date.now(), said = got.state;
+      const sent = Date.now(), got = await follow(), back = Date.now(), said = got.state;
+      jamTake(got, sent, back);
       if (said) {
         const t = said.track;
         now.track = t ? Object.assign({}, t, { fetched_at: (back - (back - sent) / 2 - (got.age_ms || 0) - (t.age_ms || 0)) / 1000 }) : null;
@@ -1409,15 +1496,23 @@
     } catch (e) { storeError = e.status === 401 || e.status === 403 ? "This link no longer works. Scan the code on the screen again." : "Can’t reach the song store"; }
     setTimeout(guestLook, document.hidden ? 15000 : 2000);
   }
+  async function quietLook() {
+    if (store.get("spotify", null)) return;
+    await tellRoom();
+    setTimeout(quietLook, document.hidden ? 60000 : 10000);
+  }
 
   // ---------- choices kept on this device ----------
   function prefs(id) { return (store.get("prefs", {})[id]) || {}; }
   function setPref(id, change) { const all = store.get("prefs", {}); all[id] = Object.assign({}, all[id], change); const ids = Object.keys(all); if (ids.length > 300) delete all[ids[0]]; store.set("prefs", all); }
 
   // ---------- what the page asks of its "server" ----------
-  async function fetchState(haveLyrics, haveArrangement) {
-    const t = now.track || now.last, kept = t && songs[t.id], song = (kept && kept.song) || {};
-    const state = { track: t, playing: now.playing, spotify_error: now.error || storeError || null, can_control: false,
+  async function fetchState(haveLyrics, haveArrangement, picked, who) {
+    jam.who = who || "";
+    const led = shownLead(), wantId = picked || (led && !led.off && led.id) || "";
+    if (wantId) wantSong(wantId);
+    const t = wantId ? chosenTrack(wantId) : now.track || now.last, kept = t && songs[t.id], song = (kept && kept.song) || {};
+    const state = { track: t, playing: wantId ? false : now.playing, lead: led, chosen: !!wantId, people: jam.people, spotify_error: now.error || storeError || null, can_control: false,
       arrangement_version: (t && song.arrangement_version) || "", lyrics_version: t ? song.lyrics_version || "none:" + t.id + ":" + (kept && kept.known ? 1 : 0) : "",
       arrangement_status: song.arrangement ? "ready" : t ? "working" : "idle", arrangement_error: null,
       arrangement_step: t && !song.arrangement ? (kept && kept.known ? "Looking up the chords" : "New song: the home server is getting it ready") : null,
@@ -1430,7 +1525,7 @@
       if (!state.arrangement_version || haveArrangement !== state.arrangement_version) state.arrangement = song.arrangement || null;
       if (haveLyrics !== state.lyrics_version) state.lyrics = song.lyrics || { state: kept && kept.known ? "none" : "working" };
     }
-    if (role === "host") state.laptop = { here: true, address: here, sound: !!store.get("sound", false) };
+    if (role === "host") state.laptop = { here: true, address: here, sound: !!store.get("sound", false), player: !!store.get("spotify", null) };
     return { status: 200, json: async () => state };
   }
   async function post(path, body) {
@@ -1443,6 +1538,13 @@
     if (path === "/api/instruments") { store.set("instruments", body.instruments); return { ok: true }; }
     if (path === "/api/offset") { store.set("offset", +body.offset_ms || 0); return { ok: true }; }
     if (path === "/api/dev/setting" && body.name === "laptop_sound") { store.set("sound", !!body.on); return { ok: true }; }
+    if (path === "/api/dev/transport" && body.do === "pause" && role === "host" && store.get("spotify", null)) {
+      try {
+        calls++;
+        const r = await fetch("https://api.spotify.com/v1/me/player/pause", { method: "PUT", headers: { Authorization: "Bearer " + await token() } });
+        return { ok: r.ok, error: r.ok ? "" : "Spotify answered " + r.status };
+      } catch (e) { return { ok: false, error: String(e.message || e) }; }
+    }
     return { ok: false, error: "Not on the website version" };
   }
 
@@ -1480,7 +1582,7 @@
   function signOut() { ["account", "host", "spotify", "pkce", "email"].forEach(name => store.set(name, null)); location.replace(location.pathname); }
   const clean = text => String(text || "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
   function gate() {
-    const signedIn = !!store.get("spotify", null);
+    const signedIn = !!store.get("spotify", null) || !!store.get("no-spotify", false) || remote;
     if (role === "guest" || (role === "host" && signedIn)) { const old = document.getElementById("cloud-gate"); if (old) old.remove(); return; }
     let box = document.getElementById("cloud-gate");
     if (!box) { box = document.createElement("div"); box.id = "cloud-gate"; document.body.appendChild(box); }
@@ -1488,7 +1590,9 @@
     box.innerHTML = `<div class="box"><div class="mark">House <b>Band</b></div>` + (
       role === "host" ?
         `<button class="secondary" id="cloud-sign" type="button">Sign in with Spotify</button>
-         <p>Then play any song on Spotify: this screen shows what to play.</p>` + (store.get("account", null) ? out : "") :
+         <p>Then play any song on Spotify: this screen shows what to play.</p>
+         <button class="secondary" id="cloud-skip" type="button">Host without Spotify</button>
+         <p>Find songs in the app instead, and share them with everyone who scans the code.</p>` + (store.get("account", null) ? out : "") :
       account.state === "checking" ? `<p>Checking your account…</p>` :
       account.state === "waiting" ?
         `<p><b>You’re signed up${account.email ? " as " + clean(account.email) : ""}.</b></p>
@@ -1508,6 +1612,7 @@
     on("cloud-spotify", el => { el.disabled = true; accountSignIn("spotify"); });
     on("cloud-again", () => checkAccount());
     on("cloud-out", () => signOut());
+    on("cloud-skip", () => { store.set("no-spotify", true); location.replace(location.pathname + location.search); });
   }
   // ---------- home: who is signed in, this screen's settings, signing out (hosts) ----------
   // The owner's account also gets a way to the Developer dashboard at home. The store decides who that is (the
@@ -1520,14 +1625,8 @@
       const r = await fetch(site.supabase + "/functions/v1/hb-dev", { method: "POST",
         headers: { apikey: site.anon, Authorization: "Bearer " + await accountToken(), "Content-Type": "application/json" }, body: "{}" });
       const got = await r.json().catch(() => ({}));
-      if (r.ok && /^https:\/\//.test(got.link || "")) { devLink = got.link; jamButton(); if (document.getElementById("cloud-home")) home(); }
+      if (r.ok && /^https:\/\//.test(got.link || "")) { devLink = got.link; if (document.getElementById("cloud-home")) home(); }
     } catch (e) { devAsked = false; }
-  }
-  const jamLink = () => devLink + (devLink.indexOf("?") >= 0 ? "&" : "?") + "host=1";
-  function jamButton() {
-    if (!devLink || document.getElementById("cloud-jam-open")) return;
-    const b = document.createElement("button"); b.id = "cloud-jam-open"; b.className = "pill"; b.type = "button"; b.textContent = "Choose songs without Spotify";
-    b.addEventListener("click", () => { location.href = jamLink(); }); document.body.appendChild(b);
   }
   function home() {
     askDev();
@@ -1542,7 +1641,6 @@
       row("This screen", pick("home-tv", "TV", cloudApi.tv) + pick("home-phone", "Phone", !cloudApi.tv)) +
       row("Song sound here", pick("home-sound-on", "On", !!store.get("sound", false)) + pick("home-sound-off", "Off", !store.get("sound", false))) +
       row("Spotify", spotifyIn ? `<button class="pill" id="home-spotify-out" type="button">Disconnect</button>` : `<button class="pill" id="home-spotify-in" type="button">Connect</button>`) +
-      (devLink ? row("Jam without Spotify", `<button class="pill" id="home-jam" type="button">Host dashboard</button>`) : "") +
       (devLink ? row("Developer", `<button class="pill" id="home-dev" type="button">Open dashboard</button>`) : "") +
       (guestBox ? `<div class="qr">${guestBox}</div><p class="small">Friends scan this to follow along.</p>` : "") +
       `<button class="secondary" id="home-back" type="button">Back to the jam</button>
@@ -1553,12 +1651,17 @@
     on("home-tv", () => { store.set("screen", "tv"); location.replace(location.pathname + "?screen=tv"); });
     on("home-phone", () => { store.set("screen", "phone"); location.replace(location.pathname + "?screen=phone"); });
     on("home-sound-on", () => { store.set("sound", true); home(); }); on("home-sound-off", () => { store.set("sound", false); home(); });
-    on("home-spotify-out", () => { store.set("spotify", null); location.replace(location.pathname + location.search); });
+    on("home-spotify-out", () => { store.set("spotify", null); store.set("no-spotify", true); location.replace(location.pathname + location.search); });
     on("home-spotify-in", () => signIn());
     on("home-dev", () => { location.href = devLink; });
-    on("home-jam", () => { location.href = jamLink(); });
     on("home-back", () => box.remove());
     on("home-out", () => signOut());
+  }
+  function findButton() {
+    if (!cloudApi.tv || document.getElementById("cloud-find-open")) return;
+    const b = document.createElement("button"); b.id = "cloud-find-open"; b.className = "pill"; b.type = "button"; b.textContent = "Find a song";
+    b.addEventListener("click", () => window.open(location.pathname + "?screen=remote", "house-band-controls", "width=440,height=900"));
+    document.body.appendChild(b);
   }
   function homeButton() {       // the phone view has no corner bar: a small button of its own
     if (role !== "host" || cloudApi.tv || document.getElementById("cloud-home-open")) return;
@@ -1609,7 +1712,7 @@
       .cloud-sheet .mark b { display: inline; }
       .cloud-sheet { align-items: flex-start; } .cloud-sheet .box { margin: auto; }
       #cloud-home-open { position: fixed; right: 10px; bottom: 10px; z-index: 40; padding: 5px 12px; font-size: 13px; opacity: .75; }
-      #cloud-jam-open { position: fixed; left: 10px; bottom: 10px; z-index: 40; padding: 8px 14px; font-size: 14px; }
+      #cloud-find-open { position: fixed; left: 10px; bottom: 10px; z-index: 40; padding: 8px 14px; font-size: 14px; }
       #cloud-gate p.small { font-size: 14px; opacity: .8; margin-top: 26px; }`;
     document.head.appendChild(style);
     const code = query.get("code"), pkce = store.get("pkce", null);
@@ -1624,15 +1727,15 @@
     if (wantDev) { devDoor(); return; }
     gate();
     if (role === "none" && store.get("account", null)) checkAccount();
-    if (role === "host" && store.get("spotify", null)) { hostLook(); homeButton(); }
-    if (role === "host") askDev();
-    if (role === "guest") guestLook();
+    if (role === "host" && !remote && store.get("spotify", null)) { hostLook(); homeButton(); jamLook(); findButton(); }
+    else if (role === "host" && !remote && store.get("no-spotify", false)) { quietLook(); homeButton(); jamLook(); findButton(); }
+    if (role === "guest" || remote) guestLook();
     document.addEventListener("visibilitychange", () => { if (!document.hidden && role === "host" && now.playing) queueRead = 0; });
   }
 
   const wide = window.innerWidth >= 1000 && !("ontouchstart" in window && window.innerWidth < 1200);
   const cloudApi = window.houseBandCloud = {
-    role, fetchState, post, token, home,
+    role, fetchState, post, token, home, find, lead, jamOn: () => !jam.old,
     tv: role === "host" && (wantScreen ? wantScreen === "tv" : wide),     // the host's big screen is the TV screen
     phoneLink: location.pathname + "?screen=phone",
     calls: () => calls,
@@ -1642,7 +1745,7 @@
 
 </script>
 <script>
-const PAGE = "23aac64045";
+const PAGE = "ce4d204c20";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1734,8 +1837,8 @@ let tvScrollSaid = 0;
 let moreSongs = { asked: "", list: [], timer: 0 };
 let pick = null, lead = { seq: 0, due: false }, myName = "", songs = null, ownSaid = 0, hurry = 0, seeking = false;
 try { myName = localStorage.getItem("hb-name") || ""; } catch (e) {}
-const isHost = !isTV && !cloud && /[?&]host=1/.test(location.search);
-const whoAmI = () => myName || (state && state.can_control ? "Host" : "");
+const isHost = !isTV && (cloud ? cloud.role === "host" : /[?&]host=1/.test(location.search));
+const whoAmI = () => myName || (isHost || (state && state.can_control) ? "Host" : "");
 function leadTake(s, sent, got) {
   const told = s.lead;
   if (!told || told.seq === lead.seq) return;
@@ -2623,7 +2726,7 @@ function laptopTake(info) {
   laptop.on = !!info;
   document.body.classList.toggle("laptop", laptop.on);
   if (!info || !isTV || !info.here) return;
-  if (!was) { $("laptop-start").classList.remove("hidden"); $("laptop-bar").classList.remove("hidden"); laptopPlayer(); }
+  if (!was) { $("laptop-bar").classList.remove("hidden"); if (info.player !== false) { $("laptop-start").classList.remove("hidden"); laptopPlayer(); } }
   if (info.sound !== laptop.sound) { laptop.sound = info.sound; laptopVolume(); }
   $("laptop-chords").textContent = ({ open: "Easy", real: "Real", power: "Power" })[currentMode()] || "Easy";
   $("laptop-sound").classList.toggle("on", laptop.sound);
@@ -2701,7 +2804,7 @@ function render() {
   } else {
     $("title").textContent = "Nothing playing";
     $("prep").classList.add("hidden");
-    $("artist").textContent = /^Spotify has stopped/.test(s.spotify_error || "") ? s.spotify_error : s.spotify_error ? "Can't reach Spotify" : cloud || isTV ? "Start a song on Spotify" : "Find a song below, or start one on Spotify";
+    $("artist").textContent = /^Spotify has stopped/.test(s.spotify_error || "") ? s.spotify_error : s.spotify_error ? "Can't reach Spotify" : isTV ? (cloud ? "Start a song on Spotify, or find one in the app" : "Start a song on Spotify") : "Find a song below, or start one on Spotify";
     $("art").style.backgroundImage = "";
     $("device").textContent = "";
   }
@@ -2733,7 +2836,8 @@ function render() {
   const status = $("status");
   status.classList.toggle("slim", !!t && lineEls.length > 0);
   if (!t) {
-    status.innerHTML = `<div class="mark">House <b>Band</b></div><div class="big">Press play on Spotify</div>Chords, capo, strumming and lyrics show up here.`;
+    status.innerHTML = isTV || earKey ? `<div class="mark">House <b>Band</b></div><div class="big">Press play on Spotify</div>` + (cloud ? "Or press Find a song, bottom left, to choose one without Spotify." : "Chords, capo, strumming and lyrics show up here.")
+      : `<div class="mark">House <b>Band</b></div><div class="big">Find a song</div>Search above, or press play on Spotify.`;
     status.classList.remove("hidden");
   } else if (!a && st === "error") {
     status.innerHTML = `<div class="big">No chords yet</div>Trying again in a couple of minutes.`;
@@ -3257,7 +3361,7 @@ async function poll() {
   clearTimeout(pollTimer); polling = true; lastPoll = performance.now();
   const sent = performance.now();
   try {
-    const r = cloud ? await cloud.fetchState(lyricsVersion, arrangementVersion) : await fetch(stateURL + "lv=" + encodeURIComponent(lyricsVersion) + "&av=" + encodeURIComponent(arrangementVersion) + reportParam() + earReport() + ampParam() + (document.hidden ? "&hid=1" : "") + (pick ? "&song=" + encodeURIComponent(pick) : "") + (whoAmI() ? "&n=" + encodeURIComponent(whoAmI()) : ""), { cache: "no-store" });      // hid: nobody can see this tab, so it is no reason to keep asking Spotify
+    const r = cloud ? await cloud.fetchState(lyricsVersion, arrangementVersion, pick, isHost ? "" : myName) : await fetch(stateURL + "lv=" + encodeURIComponent(lyricsVersion) + "&av=" + encodeURIComponent(arrangementVersion) + reportParam() + earReport() + ampParam() + (document.hidden ? "&hid=1" : "") + (pick ? "&song=" + encodeURIComponent(pick) : "") + (whoAmI() ? "&n=" + encodeURIComponent(whoAmI()) : ""), { cache: "no-store" });      // hid: nobody can see this tab, so it is no reason to keep asking Spotify
     if (r.status === 401) { if (!key && !guestKey && !earKey && !devKey) location.href = "/"; polling = false; pollTimer = setTimeout(poll, 10000); return; }
     const s = await r.json();
     const got = performance.now();
@@ -3278,7 +3382,7 @@ async function poll() {
     document.body.classList.toggle("guest", !isTV && s.can_control === false);
     if (document.body.classList.contains("rb") !== (s.look !== "classic")) { document.body.classList.toggle("rb", s.look !== "classic"); drawn = {}; }
     $("tabs").classList.toggle("hidden", isTV || isHost || !s.can_control);
-    $("name-ask").classList.toggle("hidden", !(s.can_control === false && !isTV && !cloud && !earKey && !myName));   // friends on the Wi-Fi: look, don't touch
+    $("name-ask").classList.toggle("hidden", !(s.can_control === false && !isTV && !isHost && !earKey && !myName));   // friends on the Wi-Fi: look, don't touch
     if (held && s.track && held.id === s.track.id && performance.now() < held.until) s.prefs = Object.assign({}, s.prefs, held.values);
     if (state && (s.clock || "") !== (state.clock || "")) clockTrim = 0;
     if (free.on) {      // practice tempo goes on through Spotify's "paused"; another song, or the end of this one, ends it
@@ -4558,7 +4662,7 @@ function scrollShow() {
   $("scroll-back").classList.toggle("hidden", !(mine || (isHost && led)));
   $("scroll-back").textContent = isHost ? "Back to Spotify" : led && lead.by ? "Back to " + lead.by : "Back to the music";
   if (!seeking) { $("my-tempo").value = pct; $("my-tempo-val").textContent = pct + "%"; }
-  $("own-served").classList.toggle("hidden", !!cloud);
+  $("own-served").classList.toggle("hidden", !!cloud && !cloud.jamOn());
   $("send-all").classList.toggle("hidden", isHost || !t);
   $("host-link").classList.toggle("hidden", !(state && state.can_control));
   $("host-link").textContent = isHost ? "Full dashboard" : "Host dashboard";
@@ -4574,12 +4678,12 @@ function ownSay(text) { $("own-msg").textContent = text; ownSaid = performance.n
 function pollSoon() { hurry = 2; if (!polling) poll(); }
 function sendToAll(off, song) {
   const t = state && state.track;
-  if (cloud || (!off && !song && !t)) return;
+  if (!off && !song && !t) return;
   const told = off ? { off: true } : song ? { id: song, pos_ms: 0, rate: 1, running: false, duration_ms: 0 }
     : { id: t.id, pos_ms: Math.max(0, Math.round(rawPos())), rate: free.on && free.id === t.id ? free.rate : 1, running: !!state.playing, duration_ms: t.duration_ms || 0 };
   told.by = whoAmI();
-  fetch(stateURL + "do=" + encodeURIComponent("/api/lead"), { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(told) })
-    .then(r => r.json()).then(r => {
+  (cloud ? cloud.lead(told) : fetch(stateURL + "do=" + encodeURIComponent("/api/lead"), { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(told) })
+    .then(r => r.json())).then(r => {
       if (!r.ok) { ownSay("Couldn’t send: " + (r.error || "try again")); return; }
       if (!off && !song) {
         lead = { seq: r.lead.seq, due: false, off: false, id: r.lead.id, rate: r.lead.rate, running: r.lead.running, pos: r.lead.pos_ms, at: performance.now() - (r.lead.now - r.lead.at) * 1000, by: r.lead.by };
@@ -4607,16 +4711,17 @@ function songsShow() {
     : ready.concat(more).map(row).join("") || (moreSongs.asked === asked ? "<p>Nothing found.</p>" : "<p>Searching…</p>");
   clearTimeout(moreSongs.timer);
   if (asked.length >= 3 && moreSongs.asked !== asked) moreSongs.timer = setTimeout(() => {
-    fetch(stateURL + "find=" + encodeURIComponent(asked), { cache: "no-store" }).then(r => r.json())
+    (cloud ? cloud.find(asked) : fetch(stateURL + "find=" + encodeURIComponent(asked), { cache: "no-store" }).then(r => r.json()))
       .then(r => { moreSongs = { asked, list: r.songs || [], timer: 0 }; if ($("song-q").value.trim() === asked) songsShow(); })
       .catch(() => { moreSongs = { asked, list: [], timer: 0 }; if ($("song-q").value.trim() === asked) songsShow(); });
   }, 450);
 }
 function songsOpen() {
   $("song-pick").classList.remove("hidden"); songsShow();
+  if (!songs && cloud) songs = [];
   if (!songs) fetch(stateURL + "songs=1", { cache: "no-store" }).then(r => r.json()).then(r => { songs = r.songs || []; songsShow(); }).catch(() => { $("song-list").innerHTML = "<p>Couldn’t load the songs.</p>"; });
 }
-if (!isTV && !cloud) {
+if (!isTV) {
   const bar = $("bar").parentNode;
   bar.addEventListener("pointerdown", e => { if (!state || !state.track) return; hostTakes(); seeking = true; try { bar.setPointerCapture(e.pointerId); } catch (error) {} seekTo(e); });
   bar.addEventListener("pointermove", e => { if (seeking) seekTo(e); });
