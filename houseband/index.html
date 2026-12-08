@@ -1534,7 +1534,7 @@
 
 </script>
 <script>
-const PAGE = "b7204b990b";
+const PAGE = "8f73acee20";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1787,8 +1787,6 @@ function view(a, mode) {
   // the arrangement's own list (made separately, simplified) is only used for a song whose lyrics carry no chords.
   const own = (lyrics && lyrics.shapes && lyrics.shapes[v.idx]) || lineShapes(v);
   if (own && own.length) v.chords = own;
-  const heard = heardSections(v.idx);
-  if (heard) v.sections = heard;
   return v;
 }
 function heardSections(idx) {
@@ -2061,9 +2059,30 @@ function renderSheet(a, mode) {
    heard between this line's first chord and the next line's. Otherwise an estimate (est): the chords spread evenly;
    with more than four, the ones closest together over the words share a measure. (How many measures a line really
    lasts is not taken from the heard times: they are too rough for that, Island In The Sun's first line came out as two.) */
+function officialBars(r) {
+  const L = lyrics, l = r.l, spots = l && l.m, bpb = L && L.measures && L.measures.bpb;
+  if (!bpb || !spots || spots.length !== r.c.length || spots.some(x => !x)) return null;
+  const start = spots[0][0], lastBar = spots[spots.length - 1][0] - start;
+  let next = null;
+  for (let j = r.i + 1; j < L.lines.length && next == null; j++) { const x = L.lines[j]; if (x.m && x.m[0]) next = x.m[0][0]; }
+  let count = next == null ? lastBar + 1 : next - start;
+  if (count < lastBar + 1 || count > 8) count = lastBar + 1;
+  if (count > 8) return null;
+  const bars = [], within = []; for (let k = 0; k < count; k++) { bars.push([]); within.push([]); }
+  spots.forEach((x, e) => { const bar = Math.max(0, x[0] - start); bars[bar].push(r.c[e]); within[bar].push(x[1] / (2 * bpb)); });
+  if (!bars.every(m => m.length <= 4)) return null;
+  return { bars: bars, at: within, est: false, own: bpb, half: spots.some(x => x[1] % 2) };
+}
 function rowBars(r) {
   const got = rowBarsOnly(r), a = state && state.arrangement;
-  const bpb = Math.max(2, Math.min(7, (lyrics && lyrics.sync && lyrics.sync.bpb) || (a && a.timing && a.timing.beats_per_bar) || 4));
+  const bpb = got.own || Math.max(2, Math.min(7, (lyrics && lyrics.sync && lyrics.sync.bpb) || (a && a.timing && a.timing.beats_per_bar) || 4));
+  if (got.own) {
+    const units = got.half ? bpb * 2 : bpb;
+    got.beats = got.bars.map((m, b) => m.map((c, j) => Math.round(got.at[b][j] * units)));
+    got.beats.forEach(m => { for (let j = 1; j < m.length; j++) if (m[j] <= m[j - 1]) m[j] = Math.min(units - 1, m[j - 1] + 1); });
+    got.bpb = bpb;
+    return got;
+  }
   // the beat each chord starts on (0 = "1"): as heard when the line was heard, else shared out: two chords on 1 and 3, three on 1, 3 and 4
   got.beats = got.bars.map((m, b) => m.map((c, j) => {
     const heard = got.at && got.at[b][j] != null ? Math.floor(got.at[b][j] * bpb + .3) : -1;
@@ -2126,6 +2145,8 @@ function countedBars(r, per, due) {
   return { bars: bars, at: within, est: guessed };
 }
 function rowBarsOnly(r) {
+  const official = officialBars(r);
+  if (official) return official;
   const L = lyrics, l = r.l, n = r.c.length, sy = L && L.sync;
   const per = l && l.ch ? l.ch.map(c => String(c[1] || "").split(" ").filter(Boolean).length || 1) : [];      // chords in each entry over the words
   const key = l && l.t != null ? String(l.t) : "", due = sy && sy.chord_at ? sy.chord_at[key] : null, sure = sy && sy.chord_sure ? sy.chord_sure[key] : null;
@@ -2154,19 +2175,20 @@ function rowBarsOnly(r) {
 }
 
 // A row of measures: a box per measure with its chords in it, the chord held through an empty measure shown faint, "×3" after it.
-function measuresHTML(r, chord, name, before) {
+function measuresHTML(r, chord, name, before, halves) {
   const got = rowBars(r); let held = before || "";
-  const span = (html, from, to) => html.replace(/^<span /, `<span style="grid-column: ${from + 1} / span ${to - from}" `);
-  const ticks = on => { let t = ""; for (let k = 0; k < got.bpb; k++) t += `<i class="bt${on.indexOf(k) >= 0 ? " on" : ""}">${k + 1}</i>`; return t; };
+  const half = !!(halves || got.half), scale = half && !got.half ? 2 : 1, places = half ? got.bpb * 2 : got.bpb;
+  const span = (html, from, to) => html.replace(/^<span /, `<span style="grid-column: ${from + 1} / span ${Math.max(1, to - from)}" `);
+  const ticks = on => { let t = ""; for (let k = 0; k < places; k++) t += `<i class="bt${on.indexOf(k) >= 0 ? " on" : ""}">${half ? (k % 2 ? "+" : k / 2 + 1) : k + 1}</i>`; return t; };
   return `<div class="mrow${got.est ? " est" : ""}"${got.est ? ' title="Which measure and beat each chord falls on is an estimate"' : ""}><div class="mgrid">` +
     got.bars.map((m, b) => {
-      const starts = got.beats[b];
-      const cell = m.length ? (starts[0] > 0 ? span(`<span class="hold">${esc(name(held)) || "&nbsp;"}</span>`, 0, starts[0]) : "") +
-          m.map((c, j) => span(chord(c), starts[j], j + 1 < m.length ? starts[j + 1] : got.bpb)).join("") + ticks(starts)
-        : span(`<span class="hold">${esc(name(held)) || "&nbsp;"}</span>`, 0, got.bpb) + ticks([]);
+      const starts = got.beats[b].map(x => x * scale);
+      const cell = m.length ? (starts[0] > 0 ? span(`<span class="hold">${(starts[0] * (half ? 1 : 2) < 3 ? "" : esc(name(held))) || "&nbsp;"}</span>`, 0, starts[0]) : "") +
+          m.map((c, j) => span(chord(c), starts[j], j + 1 < m.length ? starts[j + 1] : places)).join("") + ticks(starts)
+        : span(`<span class="hold">${esc(name(held)) || "&nbsp;"}</span>`, 0, places) + ticks([]);
       if (m.length) held = m[m.length - 1];
-      const long = m.some(c => chord(c).replace(/<[^>]+>/g, "").length >= 4) ? 1 : 0, small = Math.min(2, (m.length > 2 ? 2 : m.length === 2 ? 1 : 0) + long);      // a long name (Cadd9) is set smaller too
-      return `<span class="m${small === 1 ? " m2" : small === 2 ? " m3" : ""}" style="grid-template-columns: repeat(${got.bpb}, minmax(0, 1fr))">${cell}</span>`; }).join("") +
+      const long = m.some(c => chord(c).replace(/<[^>]+>/g, "").length >= 4) ? 1 : 0, small = Math.min(2, (m.length > 2 ? 2 : m.length === 2 ? 1 : 0) + long);
+      return `<span class="m${small === 1 ? " m2" : small === 2 ? " m3" : ""}${half ? " halves" : ""}" style="grid-template-columns: repeat(${places}, minmax(0, 1fr))">${cell}</span>`; }).join("") +
     `</div><span class="times-n">${r.n > 1 ? "×" + r.n : ""}</span></div>`;
 }
 // A part's chords in the song map: four measures to a line (the owner, 2026-12-05), a bar line between measures.
@@ -2174,7 +2196,8 @@ function measuresHTML(r, chord, name, before) {
 function progHTML(sec, name) {
   const chord = (c, r) => `<span class="c" data-r="${r}" data-c="${esc(c)}">${esc(name(c))}</span>`, brk = `<span class="brk"></span>`;
   if (sec.heard) return heardHTML(sec, name);
-  if (sec.rows) return sec.rows.map((r, i) => measuresHTML(r, c => chord(c, i), h => h ? name(h) : "", i ? sec.rows[i - 1].c[sec.rows[i - 1].c.length - 1] : "")).join("");      // a chord held into the next measure is not written again: the box stays empty      // from the chords over the lyrics: a row per sung line, drawn measure by measure
+  if (sec.rows) { const halves = sec.rows.some(r => rowBarsOnly(r).half);
+    return sec.rows.map((r, i) => measuresHTML(r, c => chord(c, i), h => h ? name(h) : "", i ? sec.rows[i - 1].c[sec.rows[i - 1].c.length - 1] : "", halves)).join(""); }      // a chord held into the next measure is not written again: the box stays empty      // from the chords over the lyrics: a row per sung line, drawn measure by measure
   const measures = [[]];
   sec.progression.forEach(c => { if (c === "|") measures.push([]); else measures[measures.length - 1].push(c); });
   if (!measures[measures.length - 1].length) measures.pop();
