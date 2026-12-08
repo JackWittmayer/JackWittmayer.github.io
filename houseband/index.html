@@ -1534,7 +1534,7 @@
 
 </script>
 <script>
-const PAGE = "37164cfc6c";
+const PAGE = "b7204b990b";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1827,8 +1827,10 @@ function heardHTML(sec, name) {
 }
 function heardRowAt(pos) {
   const sy = lyrics && lyrics.sync, map = sy && sy.map;
-  if (!map || !sy.beats || sy.beats.length < 2) return null;
-  const bar = Math.floor((gridPos(pos - syncOffset()) - (sy.phase || 0) + .3) / map.bpb);
+  if (!map || (!map.starts && (!sy.beats || sy.beats.length < 2))) return null;
+  let bar = -1;
+  if (map.starts) { const at = pos - syncOffset() + 150; for (let k = 0; k < map.starts.length && map.starts[k] <= at; k++) bar = k; }
+  else bar = Math.floor((gridPos(pos - syncOffset()) - (sy.phase || 0) + .3) / map.bpb);
   let found = null;
   map.at.forEach(x => { if (bar >= x[0] && bar < x[1]) found = x; });
   if (!found) return null;
