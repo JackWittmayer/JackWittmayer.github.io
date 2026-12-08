@@ -319,6 +319,9 @@
 
   /* lyrics */
   .lyrics-card { padding: 10px 14px; }
+  .sheet-from { font-size: 12px; color: var(--dim); padding: 8px 6px 2px; }
+  .sheet-from:empty { display: none; }
+  .sheet-from a { color: inherit; text-decoration: underline; }
   .lyrics { max-height: 56vh; overflow-y: auto; scroll-behavior: smooth; padding: 30vh 0 30vh; margin: -2px 0; overscroll-behavior: contain; }
   .lyrics.unsynced { padding: 0; }
   .ly { color: var(--faint); font-size: 18px; line-height: 1.25; padding: 4px 6px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; transition: color .2s; }
@@ -1081,6 +1084,7 @@
       <button class="pill" id="laptop-controls" type="button">Controls</button></div>
     <section class="card lyrics-card hidden" id="lyrics-card">
       <div class="lyrics" id="lyrics"><div class="lyrics-inner" id="lyrics-inner"></div></div>
+      <div class="sheet-from tv-hide" id="sheet-from"></div>
     </section>
     <section class="card hidden" id="map-card"><div class="fit" id="fit-map">
       <div class="label">Song map</div>
@@ -1513,7 +1517,7 @@
 
 </script>
 <script>
-const PAGE = "ebd1060de6";
+const PAGE = "103b41df13";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2091,6 +2095,9 @@ function renderLyrics(mode) {
   if (!show) { inner.innerHTML = ""; return; }
   const v = arrangement ? view(arrangement, mode) : { idx: 1, capo: 0 }, idx = v.idx;
   const label = c => String(c[idx] || c[1]).split(" ").map(n => shownChord(n, v)).join(" ");
+  const sheetAt = /^https?:\/\//.test(L.chords_from || "") ? L.chords_from : "", sheetHost = sheetAt ? new URL(sheetAt).hostname.replace(/^(www|m|tabs)\./, "") : "";
+  const sheetName = sheetHost === "ultimate-guitar.com" ? "Ultimate Guitar" : sheetHost, byModel = L.sync && L.sync.by && L.sync.by.chords === "ai";
+  $("sheet-from").innerHTML = sheetAt ? (byModel ? "Chords heard by the chord model, placed using " : "Chord sheet: ") + `<a href="${esc(sheetAt)}" target="_blank" rel="noopener">${esc(sheetName)}</a>` : "";
   box.classList.toggle("unsynced", !L.synced);
   let html = "", lastSec = null;
   lines.forEach((l, i) => {
