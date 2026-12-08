@@ -1520,8 +1520,14 @@
       const r = await fetch(site.supabase + "/functions/v1/hb-dev", { method: "POST",
         headers: { apikey: site.anon, Authorization: "Bearer " + await accountToken(), "Content-Type": "application/json" }, body: "{}" });
       const got = await r.json().catch(() => ({}));
-      if (r.ok && /^https:\/\//.test(got.link || "")) { devLink = got.link; if (document.getElementById("cloud-home")) home(); }
+      if (r.ok && /^https:\/\//.test(got.link || "")) { devLink = got.link; jamButton(); if (document.getElementById("cloud-home")) home(); }
     } catch (e) { devAsked = false; }
+  }
+  const jamLink = () => devLink + (devLink.indexOf("?") >= 0 ? "&" : "?") + "host=1";
+  function jamButton() {
+    if (!devLink || document.getElementById("cloud-jam-open")) return;
+    const b = document.createElement("button"); b.id = "cloud-jam-open"; b.className = "pill"; b.type = "button"; b.textContent = "Choose songs without Spotify";
+    b.addEventListener("click", () => { location.href = jamLink(); }); document.body.appendChild(b);
   }
   function home() {
     askDev();
@@ -1536,6 +1542,7 @@
       row("This screen", pick("home-tv", "TV", cloudApi.tv) + pick("home-phone", "Phone", !cloudApi.tv)) +
       row("Song sound here", pick("home-sound-on", "On", !!store.get("sound", false)) + pick("home-sound-off", "Off", !store.get("sound", false))) +
       row("Spotify", spotifyIn ? `<button class="pill" id="home-spotify-out" type="button">Disconnect</button>` : `<button class="pill" id="home-spotify-in" type="button">Connect</button>`) +
+      (devLink ? row("Jam without Spotify", `<button class="pill" id="home-jam" type="button">Host dashboard</button>`) : "") +
       (devLink ? row("Developer", `<button class="pill" id="home-dev" type="button">Open dashboard</button>`) : "") +
       (guestBox ? `<div class="qr">${guestBox}</div><p class="small">Friends scan this to follow along.</p>` : "") +
       `<button class="secondary" id="home-back" type="button">Back to the jam</button>
@@ -1549,6 +1556,7 @@
     on("home-spotify-out", () => { store.set("spotify", null); location.replace(location.pathname + location.search); });
     on("home-spotify-in", () => signIn());
     on("home-dev", () => { location.href = devLink; });
+    on("home-jam", () => { location.href = jamLink(); });
     on("home-back", () => box.remove());
     on("home-out", () => signOut());
   }
@@ -1601,6 +1609,7 @@
       .cloud-sheet .mark b { display: inline; }
       .cloud-sheet { align-items: flex-start; } .cloud-sheet .box { margin: auto; }
       #cloud-home-open { position: fixed; right: 10px; bottom: 10px; z-index: 40; padding: 5px 12px; font-size: 13px; opacity: .75; }
+      #cloud-jam-open { position: fixed; left: 10px; bottom: 10px; z-index: 40; padding: 8px 14px; font-size: 14px; }
       #cloud-gate p.small { font-size: 14px; opacity: .8; margin-top: 26px; }`;
     document.head.appendChild(style);
     const code = query.get("code"), pkce = store.get("pkce", null);
@@ -1616,6 +1625,7 @@
     gate();
     if (role === "none" && store.get("account", null)) checkAccount();
     if (role === "host" && store.get("spotify", null)) { hostLook(); homeButton(); }
+    if (role === "host") askDev();
     if (role === "guest") guestLook();
     document.addEventListener("visibilitychange", () => { if (!document.hidden && role === "host" && now.playing) queueRead = 0; });
   }
@@ -1632,7 +1642,7 @@
 
 </script>
 <script>
-const PAGE = "60e7924c4c";
+const PAGE = "23aac64045";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2691,7 +2701,7 @@ function render() {
   } else {
     $("title").textContent = "Nothing playing";
     $("prep").classList.add("hidden");
-    $("artist").textContent = /^Spotify has stopped/.test(s.spotify_error || "") ? s.spotify_error : s.spotify_error ? "Can't reach Spotify" : "Start a song on Spotify";
+    $("artist").textContent = /^Spotify has stopped/.test(s.spotify_error || "") ? s.spotify_error : s.spotify_error ? "Can't reach Spotify" : cloud || isTV ? "Start a song on Spotify" : "Find a song below, or start one on Spotify";
     $("art").style.backgroundImage = "";
     $("device").textContent = "";
   }
