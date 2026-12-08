@@ -1217,7 +1217,7 @@
       </div>
       <div style="margin-top:12px"><button class="secondary" id="regen" type="button">Re-think these chords</button></div>
       <div class="why hidden" id="ear-link-row"><a id="ear-link" href="#">Use this phone as the ear</a> (it listens to line the chords up with the music)</div>
-      <div class="join big"><span>Friends scan this to follow along on their phones (view only)</span></div>
+      <div class="join big"><span>Friends scan this to join on their phones</span></div>
     </details>
   </div>
 </main>
@@ -1269,6 +1269,7 @@
   const myKey = hostKey || store.get("guest", null);
   const wantScreen = query.get("screen") || store.get("screen", null);
   const remote = role === "host" && query.get("screen") === "remote";
+  const following = role === "guest" || remote || (role === "host" && !store.get("spotify", null));
   const here = location.origin + location.pathname;
 
   // ---------- the store ----------
@@ -1467,16 +1468,18 @@
       now.playing ? (document.hidden ? 20 : left < 12000 ? 3 : 5) : document.hidden ? 60 : 10;
     setTimeout(hostLook, wait * 1000);
   }
+  function showQr(guest) {
+    if (!guest || !guest.qr || guestBox === guest.qr) return;
+    guestBox = guest.qr;
+    const box = document.getElementById("cloud-qr"); if (box) box.innerHTML = guestBox;
+  }
   async function tellRoom() {      // friends' phones follow this
     const t = now.track || now.last, kept = t && songs[t.id];
     try {
       const told = await rpc("hb_host", { k: hostKey, new_state: { playing: now.playing, next: now.next, look: now.look, level: now.level,
         song_version: (kept && kept.version) || "", prefs: t ? prefs(t.id) : {},
         track: t ? Object.assign({}, t, { fetched_at: undefined, age_ms: Math.round(Date.now() - t.fetched_at * 1000) }) : null } });
-      if (told && told.guest && told.guest.qr && guestBox !== told.guest.qr) {
-        guestBox = told.guest.qr;
-        const box = document.getElementById("cloud-qr"); if (box) box.innerHTML = guestBox;
-      }
+      showQr(told && told.guest);
       storeError = "";
     } catch (e) { if ((e.status === 401 || e.status === 403) && store.get("account", null)) { store.set("host", null); location.replace(location.pathname); return; }   // approval taken away: back to the front door
       storeError = e.status === 401 || e.status === 403 ? "This screen’s host key no longer works: open your host link again." : "Can’t reach the song store"; }
@@ -1485,6 +1488,8 @@
     try {
       const sent = Date.now(), got = await follow(), back = Date.now(), said = got.state;
       jamTake(got, sent, back);
+      jam.home = !!(said && said.from === "home" && got.age_ms < 60000);
+      jam.held = { said, age: got.age_ms || 0, at: back };
       if (said) {
         const t = said.track;
         now.track = t ? Object.assign({}, t, { fetched_at: (back - (back - sent) / 2 - (got.age_ms || 0) - (t.age_ms || 0)) / 1000 }) : null;
@@ -1500,7 +1505,15 @@
   }
   async function quietLook() {
     if (store.get("spotify", null)) return;
-    await tellRoom();
+    try {
+      if (!jam.home) showQr((await rpc("hb_host", { k: hostKey, new_state: { playing: false, next: null, look: now.look, level: now.level,
+        song_version: "", prefs: {}, track: null, from: "quiet" } })).guest);
+      else if (!guestBox) {
+        const said = jam.held.said, t = said.track;
+        showQr((await rpc("hb_host", { k: hostKey, new_state: Object.assign({}, said,
+          { track: t ? Object.assign({}, t, { age_ms: (t.age_ms || 0) + jam.held.age + (Date.now() - jam.held.at) }) : null }) })).guest);
+      }
+    } catch (e) {}
     setTimeout(quietLook, document.hidden ? 60000 : 10000);
   }
 
@@ -1518,7 +1531,7 @@
       arrangement_version: (t && song.arrangement_version) || "", lyrics_version: t ? song.lyrics_version || "none:" + t.id + ":" + (kept && kept.known ? 1 : 0) : "",
       arrangement_status: song.arrangement ? "ready" : t ? "working" : "idle", arrangement_error: null,
       arrangement_step: t && !song.arrangement ? (kept && kept.known ? "Looking up the chords" : "New song: the home server is getting it ready") : null,
-      prefs: t ? Object.assign({}, role === "guest" ? now.hostPrefs : null, prefs(t.id)) : {},
+      prefs: t ? Object.assign({}, following ? now.hostPrefs : null, prefs(t.id)) : {},
       offset_ms: store.get("offset", 0), level: now.level, instruments: store.get("instruments", { guitar: true }),
       learned_offset_ms: 0, learned_from: 0, next: now.next, viewer_rhythm: false, viewer_words: false,   /* no word-by-word lighting on the website for now (the owner, 2026-12-05) */ look: now.look,
       server_time: Date.now() / 1000 };
@@ -1730,7 +1743,7 @@
     gate();
     if (role === "none" && store.get("account", null)) checkAccount();
     if (role === "host" && !remote && store.get("spotify", null)) { hostLook(); homeButton(); jamLook(); findButton(); }
-    else if (role === "host" && !remote && store.get("no-spotify", false)) { quietLook(); homeButton(); jamLook(); findButton(); }
+    else if (role === "host" && !remote && store.get("no-spotify", false)) { guestLook(); setTimeout(quietLook, 4000); homeButton(); findButton(); }
     if (role === "guest" || remote) guestLook();
     document.addEventListener("visibilitychange", () => { if (!document.hidden && role === "host" && now.playing) queueRead = 0; });
   }
@@ -1747,7 +1760,7 @@
 
 </script>
 <script>
-const PAGE = "400610ed58";
+const PAGE = "432f44e69c";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -4667,8 +4680,8 @@ function scrollShow() {
   $("own-served").classList.toggle("hidden", !!cloud && !cloud.jamOn());
   $("send-all").classList.toggle("hidden", isHost || !t);
   $("host-link").classList.toggle("hidden", !(state && state.can_control));
-  $("host-link").textContent = isHost ? "Full dashboard" : "Host dashboard";
-  $("host-link").href = location.pathname + (isHost ? "" : "?host=1");
+  $("host-link").textContent = isHost ? "Full dashboard" : state && state.website ? "Host on the website" : "Host dashboard";
+  $("host-link").href = isHost ? location.pathname : state && state.website ? state.website : location.pathname + "?host=1";
   if (performance.now() - ownSaid > 4000) $("own-msg").textContent = [isHost ? "What you do here goes to everyone’s screen." : "",
     led && lead.by && free.by === "lead" && !isHost ? "Following " + lead.by + "." : "",
     state && state.people && state.people.length ? "Here: " + state.people.join(", ") : ""].filter(Boolean).join(" ");
