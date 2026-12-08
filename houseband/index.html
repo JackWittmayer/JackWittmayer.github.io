@@ -295,7 +295,14 @@
   .strum-head .label { margin: 0 10px 0 0; }
   .tempo { font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
   .strum { display: grid; grid-gap: 6px; }
-  .slot { text-align: center; background: var(--raised); border-radius: 10px; padding: 8px 0 6px; }
+  .slot { position: relative; text-align: center; background: var(--raised); border-radius: 10px; padding: 8px 0 6px; }
+  .slot .mark { position: absolute; top: 1px; right: 3px; font-size: 11px; line-height: 1; font-weight: 800; color: var(--text); }
+  .slot.muted svg { opacity: .5; }
+  .strum.many { grid-gap: 2px; }
+  .strum.many .slot { border-radius: 5px; padding: 6px 0 4px; }
+  .strum.many .slot svg { width: 100%; max-width: 22px; height: auto; }
+  .strum.many .slot .count { font-size: 10px; }
+  .strum.many .slot .mark { right: 1px; font-size: 9px; }
   .slot svg { width: 26px; height: 34px; display: block; margin: 0 auto; }
   .slot .count { font-size: 13px; color: var(--dim); margin-top: 2px; font-weight: 600; }
   .slot.rest svg { opacity: .18; }
@@ -574,6 +581,10 @@
   body.tv #col-right #strum-card .strum-head { display: block; flex: 0 0 auto; margin: 0 1.4vw 0 0; }
   body.tv #col-right #strum-card .strum-head .label { margin: 0; }
   body.tv #col-right #strum-card .strum { flex: 0 0 23vw; }
+  body.tv #col-right #strum-card .strum.many { flex: 0 0 36vw; grid-gap: .15vw; }
+  body.tv #col-right #strum-card .strum.many .slot svg { width: 100%; max-width: 1.5vw; height: auto; }
+  body.tv #col-right #strum-card .strum.many .slot .count { font-size: .7vw; }
+  body.tv .slot .mark { font-size: .75vw; }
   body.tv #col-right #strum-card .slot { padding: .5vh 0 .3vh; }
   body.tv #col-right #strum-card .slot svg { width: 1.7vw; height: 2.2vw; }
   body.tv #col-right #strum-card .slot .count { font-size: .85vw; margin-top: 0; }
@@ -1534,7 +1545,7 @@
 
 </script>
 <script>
-const PAGE = "8f73acee20";
+const PAGE = "06b3236f78";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1729,9 +1740,16 @@ function drawStrum(box, strum) {      // one bar of the strum pattern; returns h
   const slots = (strum && strum.slots) || [];
   const defaults = slots.length === 6 ? ["1","&","2","&","3","&"] : slots.length === 12 ? "1 2 3 4 5 6 7 8 9 10 11 12".split(" ") : ["1","&","2","&","3","&","4","&"];
   const counts = strum && (strum.counts || []).length === slots.length ? strum.counts : defaults;
-  box.style.gridTemplateColumns = `repeat(${slots.length || 8}, 1fr)`;
-  box.innerHTML = slots.map((d, i) =>
-    `<div class="slot ${d === "-" ? "rest" : ""}">${arrow(d)}<div class="count">${esc(counts[i] == null ? "" : counts[i])}</div></div>`).join("");
+  const bars = strum && strum.bars && strum.bars.length > 1 ? strum.bars : [{ slots: slots, marks: (strum && strum.marks) || [] }];
+  const across = bars.length > 1 && slots.length <= 8 ? 2 : 1, cols = (slots.length || 8) * across;
+  const quiet = i => slots.length > 8 && bars.every(bar => bar.slots[i] === "-");
+  let widths = ""; for (let i = 0; i < cols; i++) widths += (i && across > 1 && i % slots.length === 0 ? "8px " : "") + (quiet(i % (slots.length || 8)) ? ".4fr " : "1fr ");
+  box.style.gridTemplateColumns = widths;
+  box.classList.toggle("many", cols > 8);
+  box.innerHTML = bars.map((bar, b) => bar.slots.map((d, i) => {
+    const mark = (bar.marks || [])[i] || "";
+    return (across > 1 && b % across && !i ? "<i></i>" : "") + `<div class="slot ${d === "-" ? "rest" : ""}${mark === "x" ? " muted" : ""}">${mark ? `<span class="mark">${mark === "x" ? "×" : "&gt;"}</span>` : ""}${arrow(d)}<div class="count">${counts[i] ? esc(counts[i]) : "&nbsp;"}</div></div>`;
+  }).join("")).join("");
   return slots.length;
 }
 const exactName = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");      // "Verse 3" stays apart from "Verse"
@@ -2215,10 +2233,19 @@ function lyricLineHTML(l, label, i) {
   const text = l.x || "";
   // Every word gets its own piece (class "w", numbered) so it can be lit when it is sung. A chord can sit in the
   // middle of a word: both halves then carry the same number.
-  const starts = []; text.replace(/\S+/g, (m, at) => { starts.push(at); return m; });
+  const sung = sungSyllables(l);
+  let starts = [];
+  if (sung) { starts = l.sy.slice(); starts[0] = Math.min(starts[0], text.length - text.replace(/^\s+/, "").length); }
+  else text.replace(/\S+/g, (m, at) => { starts.push(at); return m; });
   const wordOf = at => { let n = -1; for (let k = 0; k < starts.length && starts[k] <= at; k++) n = k; return n; };
+  const pieces = (part, at) => {
+    if (!sung) return `<span class="w" data-w="${wordOf(at)}">${esc(part)}</span>`;
+    const cuts = [0].concat(starts.filter(s => s > at && s < at + part.length).map(s => s - at), [part.length]);
+    let out = ""; for (let k = 0; k + 1 < cuts.length; k++) out += `<span class="w" data-w="${wordOf(at + cuts[k])}">${esc(part.slice(cuts[k], cuts[k + 1]))}</span>`;
+    return out;
+  };
   const words = (piece, at) => piece.split(/(\s+)/).map(part => {
-    const out = /\S/.test(part) ? `<span class="w" data-w="${wordOf(at)}">${esc(part)}</span>` : esc(part);
+    const out = /\S/.test(part) ? pieces(part, at) : esc(part);
     at += part.length; return out; }).join("");
   if (!l.ch || !l.ch.length) return `<div class="ly" data-i="${i}">${words(text, 0)}</div>`;
   let html = "";
@@ -2768,6 +2795,16 @@ function guessWords(l, lineAt) {
   if (!got || got.length !== (l.x || "").trim().split(/\s+/).length) return null;
   return got.map(t => lineAt + (t - l.t));
 }
+function sungSyllables(l) {
+  const all = lyrics && lyrics.sync && lyrics.sync.syllables, got = all && l && l.t != null && l.sy && l.sy.length ? all[String(Math.round(l.t))] : null;
+  return got && got.length === l.sy.length ? got : null;
+}
+function heardSyllables(l, lineAt) {
+  const got = sungSyllables(l);
+  if (!got) return null;
+  const nudge = songPref("lyrics_nudge_ms");
+  return got.map(t => Math.max(lineAt, t + nudge));
+}
 function heardWords(l, lineAt) {
   const all = lyrics && lyrics.sync && lyrics.sync.words, got = all && l && l.t != null ? all[String(Math.round(l.t))] : null;
   if (!got || got.length !== (l.x || "").trim().split(/\s+/).length) return null;
@@ -2815,7 +2852,7 @@ function lineWords(cur) {          // the line being sung has changed: find its 
     const b = sy.beats; let k = 0; while (k < b.length - 1 && b[k] < lineTimes[cur]) k++;
     const lo = Math.max(0, k - 4), hi = Math.min(b.length - 1, k + 4); if (hi > lo) beatHere = (b[hi] - b[lo]) / (hi - lo);
   }
-  live.wordAt = heardWords(l, lineTimes[cur]) || chordWords(l, guessWords(l, lineTimes[cur]) || wordTimes(l.x, lineTimes[cur], next - lineTimes[cur], beatHere));
+  live.wordAt = heardSyllables(l, lineTimes[cur]) || heardWords(l, lineTimes[cur]) || chordWords(l, guessWords(l, lineTimes[cur]) || wordTimes(l.x, lineTimes[cur], next - lineTimes[cur], beatHere));
   live.wordEls = Array.from(lineEls[cur].querySelectorAll(".w"));
 }
 function liveWords(pos) {          // light the words sung so far (a handful of class changes a second: fine on the TV)
