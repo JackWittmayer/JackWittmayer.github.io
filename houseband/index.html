@@ -222,7 +222,24 @@
   .scroll-row { display: flex; flex-wrap: wrap; align-items: center; margin-top: 10px; }
   .scroll-row button { padding: 6px 12px; font-size: 14px; margin-right: 8px; }
   .scroll-row button:disabled { opacity: .35; }
-  body.tv .scroll-row { display: none; }
+  body.tv .own { display: none; }
+  .own-k, .own-v { font-size: 13px; color: var(--dim); margin-right: 8px; }
+  .own-v { margin-left: 8px; font-variant-numeric: tabular-nums; }
+  #my-tempo { flex: 1 1 8em; max-width: 20em; }
+  .own-link { font-size: 14px; color: var(--dim); text-decoration: underline; cursor: pointer; }
+  .own-msg { font-size: 13px; color: var(--dim); margin-top: 8px; min-height: 1.2em; }
+  .song-pick { margin-top: 8px; }
+  .song-pick input, .name-ask input { font: inherit; width: 100%; box-sizing: border-box; padding: 9px 12px; background: var(--raised); color: var(--text); border: 1px solid var(--border); border-radius: 10px; }
+  .song-list { max-height: 40vh; overflow-y: auto; margin-top: 6px; }
+  .song-list button { display: block; width: 100%; text-align: left; font: inherit; background: none; color: var(--text); border: 0; border-bottom: 1px solid var(--border); padding: 9px 4px; }
+  .song-list button span { color: var(--dim); margin-left: 8px; font-size: 13px; }
+  .song-list p { color: var(--dim); font-size: 13px; margin: 8px 4px; }
+  .name-ask { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 50; background: rgba(0, 0, 0, .88); display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .name-ask form { width: 100%; max-width: 340px; }
+  .name-t { font-size: 22px; font-weight: 700; margin-bottom: 12px; color: #fff; }
+  .name-ask input { font-size: 18px; margin-bottom: 12px; }
+  body:not(.tv) .progress { position: relative; overflow: visible; cursor: pointer; touch-action: none; }
+  body:not(.tv) .progress::after { content: ""; position: absolute; left: 0; right: 0; top: -14px; bottom: -14px; }
   .cast-msg { font-size: 13px; color: var(--dim); }
 
   /* QR code for friends: top-right corner of the TV at all times; on the owner's phone under Details */
@@ -809,6 +826,11 @@
 <aside class="next-up" id="next-up"><div class="art" id="next-art"></div><div class="next-text">
   <div class="next-tag">Up next</div><div class="next-title" id="next-title"></div><div class="next-artist" id="next-artist"></div>
   <div class="next-chords" id="next-chords"></div></div></aside>
+<div class="name-ask hidden" id="name-ask"><form id="name-form">
+  <div class="name-t">What’s your name?</div>
+  <input id="name-input" maxlength="24" autocomplete="given-name" placeholder="Your name">
+  <button class="secondary" type="submit">Join</button>
+</form></div>
 <nav class="tabs hidden" id="tabs">
   <button type="button" data-tab="play" class="on">Play along</button>
   <button type="button" data-tab="dev">Developer</button>
@@ -1077,10 +1099,27 @@
       </div>
       <div class="progress"><div id="bar"></div></div>
       <div class="times"><span id="elapsed">0:00</span><span id="device"></span><span id="total">0:00</span></div>
-      <div class="scroll-row hidden" id="scroll-row">
-        <button class="secondary" id="scroll-go" type="button">Start scroll</button>
-        <button class="secondary" id="scroll-stop" type="button">Stop scroll</button>
-        <button class="secondary hidden" id="scroll-back" type="button">Back to the music</button>
+      <div class="own hidden" id="own">
+        <div class="scroll-row">
+          <button class="secondary" id="scroll-go" type="button">Start scroll</button>
+          <button class="secondary" id="scroll-stop" type="button">Stop scroll</button>
+          <button class="secondary hidden" id="scroll-back" type="button">Back to the music</button>
+        </div>
+        <div class="scroll-row">
+          <span class="own-k">Tempo</span>
+          <input id="my-tempo" type="range" min="40" max="120" step="5" value="100">
+          <span class="own-v" id="my-tempo-val">100%</span>
+        </div>
+        <div class="scroll-row" id="own-served">
+          <button class="secondary" id="song-find" type="button">Find a song</button>
+          <button class="secondary" id="send-all" type="button">Send to everyone</button>
+          <a class="own-link hidden" id="host-link"></a>
+        </div>
+        <div class="song-pick hidden" id="song-pick">
+          <input id="song-q" type="search" placeholder="Song or artist" autocomplete="off">
+          <div class="song-list" id="song-list"></div>
+        </div>
+        <div class="own-msg" id="own-msg"></div>
       </div>
       <div class="join" id="join"><span id="cloud-qr" style="margin:0"></span><span>Scan to follow along</span></div>
       <div class="cast-row tv-hide house-only">
@@ -1592,7 +1631,7 @@
 
 </script>
 <script>
-const PAGE = "f5178522ad";
+const PAGE = "ac90351967";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1681,6 +1720,27 @@ let userScrolledAt = -1e9, lineChangedAt = 0;
    is paused meanwhile (its sound would no longer fit), and what it reports is ignored until "Back to the music". */
 let free = { on: false, rate: 1, id: null, stopped: false, by: "" };
 let tvScrollSaid = 0;
+let pick = null, lead = { seq: 0, due: false }, myName = "", songs = null, ownSaid = 0, hurry = 0, seeking = false;
+try { myName = localStorage.getItem("hb-name") || ""; } catch (e) {}
+const isHost = !isTV && !cloud && /[?&]host=1/.test(location.search);
+const whoAmI = () => myName || (state && state.can_control ? "Host" : "");
+function leadTake(s, sent, got) {
+  const told = s.lead;
+  if (!told || told.seq === lead.seq) return;
+  if (told.off && !lead.seq) { lead = { seq: told.seq, due: false, off: true }; return; }
+  lead = { seq: told.seq, due: !told.off, off: !!told.off, id: told.id, rate: told.rate, running: told.running, pos: told.pos_ms,
+    at: got - (got - sent) / 2 - (told.now - told.at) * 1000, by: told.by };
+  pick = null; hurry = 2;
+  if (told.off) { freeOff(); freeShow(); }
+}
+function leadApply() {
+  if (!lead.due || !state || !state.track || state.track.id !== lead.id) return;
+  lead.due = false;
+  clock = { base: lead.pos, at: lead.at, playing: lead.running, id: lead.id }; clockTrim = 0;
+  free = { on: true, rate: lead.rate, id: lead.id, stopped: !lead.running, by: "lead" };
+  state.playing = lead.running;
+  freeShow();
+}
 function rawPos() { return clock.playing ? clock.base + (performance.now() - clock.at) * (free.on ? free.rate : 1) : clock.base; }
 function freeSet(rate) {
   if (!state || !state.track) return false;
@@ -1697,7 +1757,7 @@ function freeStop() {
   state.playing = false;
 }
 function scrollTake(s, sent, got) {
-  if (!isTV) return;
+  if (!isTV || (s.lead && !s.lead.off)) return;
   const held = s.scroll, t = s.track || (state && state.track);
   if (!held || !t || held.id !== t.id) { if (free.on && free.by === "dev") freeOff(); return; }
   const pos = held.pos_ms + (held.running ? ((held.now - held.at) * 1000 + (got - sent) / 2) * held.rate : 0);
@@ -3185,7 +3245,7 @@ async function poll() {
   clearTimeout(pollTimer); polling = true; lastPoll = performance.now();
   const sent = performance.now();
   try {
-    const r = cloud ? await cloud.fetchState(lyricsVersion, arrangementVersion) : await fetch(stateURL + "lv=" + encodeURIComponent(lyricsVersion) + "&av=" + encodeURIComponent(arrangementVersion) + reportParam() + earReport() + ampParam() + (document.hidden ? "&hid=1" : ""), { cache: "no-store" });      // hid: nobody can see this tab, so it is no reason to keep asking Spotify
+    const r = cloud ? await cloud.fetchState(lyricsVersion, arrangementVersion) : await fetch(stateURL + "lv=" + encodeURIComponent(lyricsVersion) + "&av=" + encodeURIComponent(arrangementVersion) + reportParam() + earReport() + ampParam() + (document.hidden ? "&hid=1" : "") + (pick ? "&song=" + encodeURIComponent(pick) : "") + (whoAmI() ? "&n=" + encodeURIComponent(whoAmI()) : ""), { cache: "no-store" });      // hid: nobody can see this tab, so it is no reason to keep asking Spotify
     if (r.status === 401) { if (!key && !guestKey && !earKey && !devKey) location.href = "/"; polling = false; pollTimer = setTimeout(poll, 10000); return; }
     const s = await r.json();
     const got = performance.now();
@@ -3193,6 +3253,7 @@ async function poll() {
       let last = 0; try { last = +sessionStorage.getItem("reloaded") || 0; } catch (e) {}
       if (Date.now() - last > 6000) { try { sessionStorage.setItem("reloaded", Date.now()); } catch (e) {} location.reload(); return; }
     }
+    leadTake(s, sent, got);
     scrollTake(s, sent, got);
     if (free.on && !s.track && state && state.track && state.track.id === free.id && rawPos() < (state.track.duration_ms || 1e9)) {
       state.playing = !free.stopped; state.scroll = s.scroll; render();
@@ -3204,16 +3265,18 @@ async function poll() {
     offsetMs = s.offset_ms || 0;
     document.body.classList.toggle("guest", !isTV && s.can_control === false);
     if (document.body.classList.contains("rb") !== (s.look !== "classic")) { document.body.classList.toggle("rb", s.look !== "classic"); drawn = {}; }
-    $("tabs").classList.toggle("hidden", isTV || !s.can_control);   // friends on the Wi-Fi: look, don't touch
+    $("tabs").classList.toggle("hidden", isTV || isHost || !s.can_control);
+    $("name-ask").classList.toggle("hidden", !(s.can_control === false && !isTV && !cloud && !earKey && !myName));   // friends on the Wi-Fi: look, don't touch
     if (held && s.track && held.id === s.track.id && performance.now() < held.until) s.prefs = Object.assign({}, s.prefs, held.values);
     if (state && (s.clock || "") !== (state.clock || "")) clockTrim = 0;
     if (free.on) {      // practice tempo goes on through Spotify's "paused"; another song, or the end of this one, ends it
       if (s.track && s.track.id === free.id && rawPos() < (s.track.duration_ms || 1e9)) s.playing = !free.stopped; else { freeOff(); freeShow(); }
     }
-    state = s; updateClock(s, sent, got); ampTake(s.amp); laptopTake(s.laptop); render();
+    state = s; updateClock(s, sent, got); leadApply(); ampTake(s.amp); laptopTake(s.laptop); render();
   } catch (e) { /* server restarting or wifi blip: keep last state */ }
   polling = false;
-  pollTimer = setTimeout(poll, 2000);
+  pollTimer = setTimeout(poll, hurry > 0 ? 80 : 2000);
+  if (hurry > 0) hurry--;
 }
 
 /* ---------- phone controls ---------- */
@@ -4475,15 +4538,93 @@ $("rh-tempo-back").addEventListener("click", () => {
     .catch(() => { $("rh-tempo-msg").textContent = "Couldn’t reach the server."; });
 });
 function scrollShow() {
-  const t = state && state.track, moving = !!(t && state.playing), held = state && state.scroll;
-  $("scroll-row").classList.toggle("hidden", !t);
+  const t = state && state.track, moving = !!(t && state.playing), held = state && state.scroll, mine = !!pick || (free.on && free.by !== "lead" && free.by !== "dev");
+  const led = !!lead.seq && !lead.off, pct = free.on ? Math.round(free.rate * 100) : 100;
+  $("own").classList.remove("hidden");
   $("scroll-go").disabled = !t || moving;
   $("scroll-stop").disabled = !t || !moving;
-  $("scroll-back").classList.toggle("hidden", !free.on);
+  $("scroll-back").classList.toggle("hidden", !(mine || (isHost && led)));
+  $("scroll-back").textContent = isHost ? "Back to Spotify" : led && lead.by ? "Back to " + lead.by : "Back to the music";
+  if (!seeking) { $("my-tempo").value = pct; $("my-tempo-val").textContent = pct + "%"; }
+  $("own-served").classList.toggle("hidden", !!cloud);
+  $("send-all").classList.toggle("hidden", isHost || !t);
+  $("host-link").classList.toggle("hidden", !(state && state.can_control));
+  $("host-link").textContent = isHost ? "Full dashboard" : "Host dashboard";
+  $("host-link").href = location.pathname + (isHost ? "" : "?host=1");
+  if (performance.now() - ownSaid > 4000) $("own-msg").textContent = [isHost ? "What you do here goes to everyone’s screen." : "",
+    led && lead.by && free.by === "lead" && !isHost ? "Following " + lead.by + "." : "",
+    state && state.people && state.people.length ? "Here: " + state.people.join(", ") : ""].filter(Boolean).join(" ");
   $("tv-scroll-back").classList.toggle("hidden", !held);
   if (!tvScrollSaid || performance.now() - tvScrollSaid > 4000) $("tv-scroll-msg").textContent = !held ? "The TV follows Spotify. Start runs it by itself from where this screen is, at the tempo above, even with Spotify paused."
     : held.running ? `The TV is scrolling by itself at ${Math.round(held.rate * 100)}%.` : "The TV is stopped.";
 }
+function ownSay(text) { $("own-msg").textContent = text; ownSaid = performance.now(); }
+function pollSoon() { hurry = 2; if (!polling) poll(); }
+function sendToAll(off, song) {
+  const t = state && state.track;
+  if (cloud || (!off && !song && !t)) return;
+  const told = off ? { off: true } : song ? { id: song, pos_ms: 0, rate: 1, running: false, duration_ms: 0 }
+    : { id: t.id, pos_ms: Math.max(0, Math.round(rawPos())), rate: free.on && free.id === t.id ? free.rate : 1, running: !!state.playing, duration_ms: t.duration_ms || 0 };
+  told.by = whoAmI();
+  fetch(stateURL + "do=" + encodeURIComponent("/api/lead"), { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(told) })
+    .then(r => r.json()).then(r => {
+      if (!r.ok) { ownSay("Couldn’t send: " + (r.error || "try again")); return; }
+      if (!off && !song) {
+        lead = { seq: r.lead.seq, due: false, off: false, id: r.lead.id, rate: r.lead.rate, running: r.lead.running, pos: r.lead.pos_ms, at: performance.now() - (r.lead.now - r.lead.at) * 1000, by: r.lead.by };
+        if (!isHost) ownSay("Sent to everyone.");
+      }
+      pollSoon();
+    }).catch(() => ownSay("Couldn’t reach the server."));
+}
+function hostTakes() { if (isHost && state && state.playing && !free.on && !state.chosen) post("/api/dev/transport", { do: "pause" }).catch(() => {}); }
+function hostDid() { if (isHost) sendToAll(false); }
+function seekTo(e) {
+  const t = state && state.track; if (!t || !t.duration_ms) return;
+  const box = document.querySelector(".progress").getBoundingClientRect(), part = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)), moving = !!state.playing;
+  clock = { base: part * t.duration_ms, at: performance.now(), playing: moving, id: t.id }; clockTrim = 0;
+  free = { on: true, rate: free.on && free.id === t.id ? free.rate : 1, id: t.id, stopped: !moving, by: "" };
+  userScrolledAt = -1e9; render();
+}
+function songsShow() {
+  const words = $("song-q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const found = !songs ? [] : songs.filter(song => { const hay = (song.title + " " + song.artist).toLowerCase(); return words.every(word => hay.indexOf(word) >= 0); }).slice(0, 40);
+  $("song-list").innerHTML = !songs ? "<p>Loading…</p>" : found.length ? found.map(song => `<button type="button" data-id="${esc(song.id)}">${esc(song.title)}<span>${esc(song.artist)}</span></button>`).join("") : "<p>No song like that is ready.</p>";
+}
+function songsOpen() {
+  $("song-pick").classList.remove("hidden"); songsShow();
+  if (!songs) fetch(stateURL + "songs=1", { cache: "no-store" }).then(r => r.json()).then(r => { songs = r.songs || []; songsShow(); }).catch(() => { $("song-list").innerHTML = "<p>Couldn’t load the songs.</p>"; });
+}
+if (!isTV && !cloud) {
+  const bar = document.querySelector(".progress");
+  bar.addEventListener("pointerdown", e => { if (!state || !state.track) return; hostTakes(); seeking = true; try { bar.setPointerCapture(e.pointerId); } catch (error) {} seekTo(e); });
+  bar.addEventListener("pointermove", e => { if (seeking) seekTo(e); });
+  ["pointerup", "pointercancel"].forEach(kind => bar.addEventListener(kind, () => { if (!seeking) return; seeking = false; freeShow(); render(); hostDid(); }));
+  $("song-find").addEventListener("click", () => { if ($("song-pick").classList.contains("hidden")) { songsOpen(); $("song-q").focus(); } else $("song-pick").classList.add("hidden"); });
+  $("song-q").addEventListener("input", songsShow);
+  $("song-list").addEventListener("click", e => {
+    const row = e.target.closest("button"), id = row && row.dataset.id; if (!id) return;
+    hostTakes();
+    if (isHost) sendToAll(false, id); else { pick = id; freeOff(); freeShow(); $("song-pick").classList.add("hidden"); pollSoon(); }
+    ownSay("Loading that song…");
+  });
+  $("send-all").addEventListener("click", () => sendToAll(false));
+  $("name-form").addEventListener("submit", e => {
+    e.preventDefault();
+    const given = $("name-input").value.trim().replace(/\s+/g, " ").slice(0, 24); if (!given) return;
+    myName = given; try { localStorage.setItem("hb-name", given); } catch (error) {}
+    $("name-ask").classList.add("hidden"); pollSoon();
+  });
+  if (isHost) { document.body.classList.add("host"); songsOpen(); }
+}
+$("my-tempo").addEventListener("input", () => {
+  if (!state || !state.track) return;
+  hostTakes();
+  const moving = !!state.playing;
+  freeSet(+$("my-tempo").value / 100);
+  if (!moving) freeStop();
+  freeShow(); render();
+});
+$("my-tempo").addEventListener("change", hostDid);
 function tvScroll(what) {
   if (!state || !state.track) { $("tv-scroll-msg").textContent = "Play a song first."; tvScrollSaid = performance.now(); return; }
   const t = state.track;
@@ -4497,10 +4638,14 @@ $("tv-scroll-back").addEventListener("click", () => tvScroll("off"));
 $("scroll-go").addEventListener("click", () => {
   if (!state || !state.track) return;
   freeSet(free.on && free.id === state.track.id ? free.rate : 1);
-  freeShow(); render();
+  freeShow(); render(); hostDid();
 });
-$("scroll-stop").addEventListener("click", () => { if (!state || !state.track) return; freeStop(); freeShow(); render(); });
-$("scroll-back").addEventListener("click", () => { freeOff(); freeShow(); render(); poll(); });
+$("scroll-stop").addEventListener("click", () => { if (!state || !state.track) return; hostTakes(); freeStop(); freeShow(); render(); hostDid(); });
+$("scroll-back").addEventListener("click", () => {
+  pick = null; freeOff(); freeShow();
+  if (isHost) sendToAll(true); else if (lead.seq && !lead.off) lead.due = true;
+  render(); pollSoon();
+});
 function tapBeat(stamp) {
   if (free.on) { $("rh-tap-msg").textContent = "Taps are off at a practice tempo (there is no music to tap to)."; return; }
   if (!rh.on || !state || !state.playing || !state.track) return;
