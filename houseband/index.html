@@ -805,10 +805,27 @@
   body.mouse #laptop-bar { opacity: 1; }
   #laptop-bar button { padding: 5px 12px; font-size: 13px; }
   body.tablet main, body.tablet .tabs { max-width: none; }
-  body.tablet .lyrics .ly { font-size: 22px; }
-  body.tablet .lyrics .ly.gap { font-size: 17px; }
+  body.tablet .lyrics .ly { font-size: 28px; }
+  body.tablet .lyrics .ly.gap { font-size: 20px; }
+  body.tablet #now-card { padding-top: 10px; padding-bottom: 8px; }
+  body.tablet .art, body.rb.tablet .art { width: 52px; height: 52px; }
+  body.tablet .own:not(.hidden) { display: flex; flex-wrap: wrap; align-items: center; }
+  body.tablet .own .scroll-row, body.tablet .own .cast-row { margin: 8px 12px 0 0; flex-wrap: nowrap; order: 1; }
+  body.tablet .own #own-served { order: 2; }
+  body.tablet .own .scroll-row.own-tempo { order: 3; }
+  body.tablet .own .cast-row { order: 4; margin-right: 0; flex-wrap: wrap; }
+  body.tablet .own .spare, body.tablet .own .own-msg:empty { display: none; }
+  body.tablet .own .scroll-row button.secondary, body.tablet .cast-row button.secondary { font-size: 12px; padding: 8px 11px; margin: 0 6px 0 0; }
+  body.tablet #my-tempo { flex: 0 0 120px; width: 120px; }
+  body.tablet .own .host-mark, body.tablet .own .song-pick, body.tablet .own .own-msg, body.tablet .own .own-me { flex: 0 0 100%; order: 5; }
+  body.tablet .own .host-mark { margin-top: 6px; order: 0; }
+  body.tablet .own .own-msg { margin-top: 4px; min-height: 0; }
+  body.tablet #strum-card:not(.hidden) { display: flex; flex-wrap: wrap; align-items: center; padding-top: 8px; padding-bottom: 8px; }
+  body.tablet #strum-card .strum-head { flex-direction: column; align-items: flex-start; margin: 0 16px 0 0; }
+  body.tablet #strum-card .strum { flex: 1 1 0; min-width: 0; max-width: 520px; }
+  body.tablet #strum-card .strum-desc { flex: 0 0 100%; }
   @media (orientation: portrait) {
-    body.tablet .lyrics { max-height: 46vh; }
+    body.tablet .lyrics { max-height: 52vh; }
   }
   @media (min-width: 900px) and (orientation: landscape) {
     body.tablet:not(.dev-open):not(.no-lyrics) { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
@@ -1127,7 +1144,7 @@
           <button class="secondary hidden" id="scroll-back" type="button">Back to the music</button>
           <button class="secondary hidden" id="share-stop" type="button">Stop sharing</button>
         </div>
-        <div class="scroll-row">
+        <div class="scroll-row own-tempo">
           <span class="own-k">Tempo</span>
           <input id="my-tempo" type="range" min="40" max="120" step="5" value="100">
           <span class="own-v" id="my-tempo-val">100%</span>
@@ -1803,7 +1820,7 @@
 
 </script>
 <script>
-const PAGE = "c1d1f310a7";
+const PAGE = "711284dc9d";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1835,6 +1852,7 @@ const isTablet = !isTV && (/[?&]tablet=1/.test(location.search) ||
 if (isTablet) {
   document.body.classList.add("tablet");
   $("col-left").appendChild($("map-card"));
+  $("own").insertBefore(document.querySelector(".cast-row"), $("song-pick"));
   ["strum-card", "now-card"].forEach(id => $("col-right").insertBefore($(id), $("col-right").firstChild));
 }
 const tabletColumns = () => isTablet && getComputedStyle($("col-left")).display === "flex";
@@ -4717,6 +4735,8 @@ function scrollShow() {
   $("own").classList.remove("hidden");
   $("scroll-go").disabled = !t || moving;
   $("scroll-stop").disabled = !t || !moving;
+  $("scroll-go").classList.toggle("spare", moving);
+  $("scroll-stop").classList.toggle("spare", !moving);
   $("scroll-back").classList.toggle("hidden", !mine);
   $("scroll-back").textContent = led && lead.by ? "Back to " + lead.by : "Back to the music";
   $("share-stop").classList.toggle("hidden", !(isHost && led));
