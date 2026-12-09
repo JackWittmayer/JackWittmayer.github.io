@@ -1483,9 +1483,11 @@
   // `now` is what both kinds of visitor end up with: the track (with where it was, and when on this device's clock),
   // whether it plays, and the next song.
   const now = { track: null, playing: false, error: null, next: null, last: null, look: store.get("look", "rockband"), level: store.get("level", "open") };
-  let queueFor = "", queueRead = 0, upcoming = [], guestBox = null, failures = 0, spotLive;
+  let queueFor = "", queueRead = 0, upcoming = [], guestBox = null, failures = 0, spotLive, steadyAt = null, oddAt = null;
+  const apart = (was, is) => Math.abs(is.progress_ms - was.progress_ms - (is.fetched_at - was.fetched_at) * 1000);
 
   async function hostLook() {
+    let recheck = false;
     try {
       const sent = Date.now(), player = await spotify("/me/player?additional_types=track"), took = Date.now() - sent;
       const item = player && player.item && player.item.type === "track" ? player.item : null;
@@ -1493,8 +1495,14 @@
         device: (player.device || {}).name || "", fetched_at: (sent + took / 2) / 1000 }) : null;
       now.playing = !!(now.track && now.track.is_playing);
       now.error = null; failures = 0;
-      const live = now.playing ? now.track.id : null;
-      if (spotLive !== undefined && live && live !== spotLive && jam.lead && !jam.lead.off) lead({ off: true, by: "Spotify" });
+      const live = now.playing ? now.track.id : null, heard = live ? { id: live, progress_ms: now.track.progress_ms, fetched_at: now.track.fetched_at } : null;
+      let moved = spotLive !== undefined && live && live !== spotLive;
+      if (heard && steadyAt && steadyAt.id === live && apart(steadyAt, heard) > 1500) {
+        if (oddAt && apart(oddAt, heard) < 700) moved = true;
+        else { oddAt = heard; recheck = true; Object.assign(now.track, { progress_ms: steadyAt.progress_ms, fetched_at: steadyAt.fetched_at }); }
+      }
+      if (!recheck) { oddAt = null; steadyAt = heard; }
+      if (moved && jam.lead && !jam.lead.off) lead({ off: true, by: "Spotify" });
       spotLive = live;
       if (now.track) {
         const changed = queueFor !== now.track.id;
@@ -1517,7 +1525,7 @@
     }
     tellRoom();
     const left = now.track ? now.track.duration_ms - now.track.progress_ms : 1e9;
-    const wait = failures ? Math.min(120, 10 * Math.pow(2, Math.min(failures - 1, 4))) :
+    const wait = failures ? Math.min(120, 10 * Math.pow(2, Math.min(failures - 1, 4))) : recheck ? 1 :
       now.playing ? (document.hidden ? 20 : left < 12000 ? 3 : 5) : document.hidden ? 60 : 10;
     setTimeout(hostLook, wait * 1000);
   }
@@ -1584,7 +1592,7 @@
     const led = shownLead(), wantId = picked || (led && !led.off && led.id) || "";
     if (wantId) wantSong(wantId);
     const t = wantId ? chosenTrack(wantId) : now.track || now.last, kept = t && songs[t.id], song = (kept && kept.song) || {};
-    const state = { track: t, playing: wantId ? false : now.playing, lead: led, chosen: !!wantId, people: jam.people, spotify_error: now.error || storeError || null, can_control: false,
+    const state = { track: t, playing: wantId ? false : now.playing, music_id: now.playing && now.track ? now.track.id : null, lead: led, chosen: !!wantId, people: jam.people, spotify_error: now.error || storeError || null, can_control: false,
       arrangement_version: (t && song.arrangement_version) || "", lyrics_version: t ? song.lyrics_version || "none:" + t.id + ":" + (kept && kept.known ? 1 : 0) : "",
       arrangement_status: song.arrangement ? "ready" : t ? "working" : "idle", arrangement_error: null,
       arrangement_step: t && !song.arrangement ? (kept && kept.known ? "Looking up the chords" : "New song: getting it ready") : null,
@@ -1820,7 +1828,7 @@
 
 </script>
 <script>
-const PAGE = "711284dc9d";
+const PAGE = "732e0078bb";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1931,6 +1939,13 @@ function leadApply() {
   free = { on: true, rate: lead.rate, id: lead.id, stopped: !lead.running, by: "lead" };
   state.playing = lead.running;
   freeShow();
+}
+let music = { id: null, playing: false, base: 0, at: 0 };
+function musicMoved(s) {
+  const t = s.track, was = music;
+  music = s.chosen || !t ? { id: null, playing: false, base: 0, at: 0 } : { id: t.id, playing: !!s.playing, base: t.progress_ms || 0, at: t.fetched_at || 0 };
+  if (!music.playing) return false;
+  return was.id !== music.id || !was.playing || Math.abs(music.base - was.base - (music.at - was.at) * 1000) > 1500;
 }
 function rawPos() { return clock.playing ? clock.base + (performance.now() - clock.at) * (free.on ? free.rate : 1) : clock.base; }
 function freeSet(rate) {
@@ -3447,6 +3462,8 @@ async function poll() {
     }
     leadTake(s, sent, got);
     scrollTake(s, sent, got);
+    if (pick && s.music_id === pick) { pick = null; hurry = 2; if (lead.seq && !lead.off) lead.due = true; }
+    const moved = musicMoved(s);
     if (free.on && !s.track && state && state.track && state.track.id === free.id && rawPos() < (state.track.duration_ms || 1e9)) {
       state.playing = !free.stopped; state.scroll = s.scroll; render();
       polling = false; pollTimer = setTimeout(poll, 2000); return;
@@ -3462,7 +3479,8 @@ async function poll() {
     if (held && s.track && held.id === s.track.id && performance.now() < held.until) s.prefs = Object.assign({}, s.prefs, held.values);
     if (state && (s.clock || "") !== (state.clock || "")) clockTrim = 0;
     if (free.on) {      // practice tempo goes on through Spotify's "paused"; another song, or the end of this one, ends it
-      if (s.track && s.track.id === free.id && rawPos() < (s.track.duration_ms || 1e9)) s.playing = !free.stopped; else { freeOff(); freeShow(); }
+      const here = s.track && s.track.id === free.id && rawPos() < (s.track.duration_ms || 1e9);
+      if (here && !(moved && free.by !== "dev")) s.playing = !free.stopped; else { freeOff(); freeShow(); if (here) clock.id = null; }
     }
     state = s; updateClock(s, sent, got); leadApply(); ampTake(s.amp); laptopTake(s.laptop); render();
   } catch (e) { /* server restarting or wifi blip: keep last state */ }
@@ -4768,16 +4786,15 @@ function pollSoon() { hurry = 2; if (!polling) poll(); }
 function sendToAll(off) {
   const t = state && state.track;
   if (!off && !t) return;
+  const withMusic = !off && !free.on && !pick && !state.chosen;
   if (!off && isHost && (free.on || pick)) post("/api/dev/transport", { do: "pause" }).catch(() => {});
-  const told = off ? { off: true } : { id: t.id, pos_ms: Math.max(0, Math.round(rawPos())), rate: free.on && free.id === t.id ? free.rate : 1, running: !!state.playing, duration_ms: t.duration_ms || 0 };
+  const told = off || withMusic ? { off: true } : { id: t.id, pos_ms: Math.max(0, Math.round(rawPos())), rate: free.on && free.id === t.id ? free.rate : 1, running: !!state.playing, duration_ms: t.duration_ms || 0 };
   told.by = whoAmI();
   (cloud ? cloud.lead(told) : fetch(stateURL + "do=" + encodeURIComponent("/api/lead"), { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(told) })
     .then(r => r.json())).then(r => {
       if (!r.ok) { ownSay("Couldn’t send: " + (r.error || "try again")); return; }
-      if (!off) {
-        lead = { seq: r.lead.seq, due: false, off: false, id: r.lead.id, rate: r.lead.rate, running: r.lead.running, pos: r.lead.pos_ms, at: performance.now() - (r.lead.now - r.lead.at) * 1000, by: r.lead.by };
-        ownSay("Sent to everyone.");
-      }
+      if (!off && !withMusic) lead = { seq: r.lead.seq, due: false, off: false, id: r.lead.id, rate: r.lead.rate, running: r.lead.running, pos: r.lead.pos_ms, at: performance.now() - (r.lead.now - r.lead.at) * 1000, by: r.lead.by };
+      if (!off) ownSay("Sent to everyone.");
       pollSoon();
     }).catch(() => ownSay("Couldn’t connect. Try again."));
 }
