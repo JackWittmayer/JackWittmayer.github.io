@@ -229,6 +229,8 @@
   .own-v { margin-left: 8px; font-variant-numeric: tabular-nums; }
   #my-tempo { flex: 1 1 8em; max-width: 20em; }
   .own-link { font-size: 14px; color: var(--dim); text-decoration: underline; cursor: pointer; }
+  .own .spare { display: none; }
+  body:not(.tv) .lyrics:not(.unsynced) .ly { cursor: pointer; }
   .own-me { font-size: 14px; color: var(--dim); margin-top: 6px; }
   .own-me .own-link { display: inline-block; margin-left: 14px; padding: 6px 0; }
   .name-ask .own-link { margin-left: 16px; }
@@ -814,7 +816,7 @@
   body.tablet .own #own-served { order: 2; }
   body.tablet .own .scroll-row.own-tempo { order: 3; }
   body.tablet .own .cast-row { order: 4; margin-right: 0; flex-wrap: wrap; }
-  body.tablet .own .spare, body.tablet .own .own-msg:empty { display: none; }
+  body.tablet .own .own-msg:empty { display: none; }
   body.tablet .own .scroll-row button.secondary, body.tablet .cast-row button.secondary { font-size: 12px; padding: 8px 11px; margin: 0 6px 0 0; }
   body.tablet #my-tempo { flex: 0 0 120px; width: 120px; }
   body.tablet .own .host-mark, body.tablet .own .song-pick, body.tablet .own .own-msg, body.tablet .own .own-me { flex: 0 0 100%; order: 5; }
@@ -1139,8 +1141,9 @@
       <div class="own hidden" id="own">
         <div class="host-mark" id="host-mark">Host dashboard</div>
         <div class="scroll-row">
-          <button class="secondary" id="scroll-go" type="button">Start scroll</button>
-          <button class="secondary" id="scroll-stop" type="button">Stop scroll</button>
+          <button class="secondary" id="scroll-start" type="button">Start over</button>
+          <button class="secondary" id="scroll-go" type="button">Play</button>
+          <button class="secondary" id="scroll-stop" type="button">Pause</button>
           <button class="secondary hidden" id="scroll-back" type="button">Back to the music</button>
           <button class="secondary hidden" id="share-stop" type="button">Stop sharing</button>
         </div>
@@ -1828,7 +1831,7 @@
 
 </script>
 <script>
-const PAGE = "732e0078bb";
+const PAGE = "4b9d6689e4";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -4751,6 +4754,7 @@ function scrollShow() {
   const t = state && state.track, moving = !!(t && state.playing), held = state && state.scroll, mine = !!pick || (free.on && free.by !== "lead" && free.by !== "dev");
   const led = !!lead.seq && !lead.off, pct = free.on ? Math.round(free.rate * 100) : 100;
   $("own").classList.remove("hidden");
+  $("scroll-start").disabled = !t;
   $("scroll-go").disabled = !t || moving;
   $("scroll-stop").disabled = !t || !moving;
   $("scroll-go").classList.toggle("spare", moving);
@@ -4798,13 +4802,24 @@ function sendToAll(off) {
       pollSoon();
     }).catch(() => ownSay("Couldn’t connect. Try again."));
 }
-function seekTo(e) {
-  const t = state && state.track; if (!t || !t.duration_ms) return;
-  const box = $("bar").parentNode.getBoundingClientRect(), part = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)), moving = !!state.playing;
-  clock = { base: part * t.duration_ms, at: performance.now(), playing: moving, id: t.id }; clockTrim = 0;
+function jumpTo(ms) {
+  const t = state && state.track; if (!t) return;
+  const moving = !!state.playing;
+  clock = { base: Math.max(0, ms), at: performance.now(), playing: moving, id: t.id }; clockTrim = 0;
   free = { on: true, rate: free.on && free.id === t.id ? free.rate : 1, id: t.id, stopped: !moving, by: "" };
   userScrolledAt = -1e9; render();
 }
+function seekTo(e) {
+  const t = state && state.track; if (!t || !t.duration_ms) return;
+  const box = $("bar").parentNode.getBoundingClientRect();
+  jumpTo(Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * t.duration_ms);
+}
+$("lyrics").addEventListener("click", e => {
+  if (isTV || !lyrics || !lyrics.synced || e.target.closest("a")) return;
+  const line = e.target.closest(".ly"), at = line ? lineTimes[lineEls.indexOf(line)] : null;
+  if (at == null) return;
+  jumpTo(at - offsetMs); freeShow();
+});
 function songsShow() {
   const asked = $("song-q").value.trim(), words = asked.toLowerCase().split(/\s+/).filter(Boolean);
   const ready = !songs || !words.length ? [] : songs.filter(song => { const hay = (song.title + " " + song.artist).toLowerCase(); return words.every(word => hay.indexOf(word) >= 0); }).slice(0, 25);
@@ -4877,6 +4892,7 @@ $("scroll-go").addEventListener("click", () => {
   freeSet(free.on && free.id === state.track.id ? free.rate : 1);
   freeShow(); render();
 });
+$("scroll-start").addEventListener("click", () => { jumpTo(0); freeShow(); });
 $("scroll-stop").addEventListener("click", () => { if (!state || !state.track) return; freeStop(); freeShow(); render(); });
 $("scroll-back").addEventListener("click", () => {
   pick = null; freeOff(); freeShow();
