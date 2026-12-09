@@ -227,9 +227,11 @@
   body.host .host-mark { display: block; }
   .own-k, .own-v { font-size: 13px; color: var(--dim); margin-right: 8px; }
   .own-v { margin-left: 8px; font-variant-numeric: tabular-nums; }
-  #my-tempo { flex: 1 1 8em; max-width: 20em; }
+  #my-tempo-val { min-width: 3.2em; text-align: center; margin: 0 8px 0 0; }
   .own-link { font-size: 14px; color: var(--dim); text-decoration: underline; cursor: pointer; }
   .own .spare { display: none; }
+  button .ic { width: 1.25em; height: 1.25em; vertical-align: -.26em; margin-right: .45em; fill: currentColor; }
+  button.icon-only .ic { width: 1.6em; height: 1.6em; vertical-align: middle; margin: -.2em .15em; }
   body:not(.tv) .lyrics:not(.unsynced) .ly { cursor: pointer; }
   .own-me { font-size: 14px; color: var(--dim); margin-top: 6px; }
   .own-me .own-link { display: inline-block; margin-left: 14px; padding: 6px 0; }
@@ -542,19 +544,18 @@
   body.tv.compact-map #sections .section.upnext .section-name::after { content: "NEXT"; margin-left: .6vw; font-size: .8vw; letter-spacing: .1em; color: var(--dim); }
   body.tv.compact-map #sections .section.upnext .prog .c { font-size: 1.5vw; }
   body.tv.compact-map #sections .section.upnext .prog .bar { height: 2.2vh; }
-  body.compact-map:not(.tv):not(.dev-open) #sections { display: flex; flex-direction: column; }
-  body.compact-map:not(.tv):not(.dev-open) #sections .section { display: none; }
-  body.compact-map:not(.tv):not(.dev-open) #sections .section.live { display: block; order: -2; }
-  body.compact-map:not(.tv):not(.dev-open) #sections .section.upnext { display: block; order: -1; opacity: .6; margin-top: 4px; }
+  body:not(.tv):not(.dev-open) #sections { max-height: 62vh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  body:not(.tv) #sections .section, body:not(.tv) .strip span { cursor: pointer; }
+  body:not(.tv) #sections .section:not(.live) .prog .mrow { display: contents; }
+  body:not(.tv) #sections .section:not(.live) .prog[data-more]::after { display: none; }
   body.compact-map:not(.tv):not(.dev-open) #sections .section.upnext .section-name::after { content: "NEXT"; margin-left: 8px; font-size: 11px; letter-spacing: .1em; color: var(--dim); }
   body.compact-map:not(.tv):not(.dev-open) #sections .section.live .section-name { font-size: 19px; }
   body.compact-map:not(.tv):not(.dev-open) #sections .section.live .prog .c, body.compact-map:not(.tv):not(.dev-open) #sections .section.live .m .hold { font-size: 24px; }
+  @media (max-width: 520px) {
+    body.compact-map:not(.tv):not(.dev-open) #sections .section.live .prog .c, body.compact-map:not(.tv):not(.dev-open) #sections .section.live .m .hold { font-size: 19px; }
+  }
   body.compact-map:not(.tv):not(.dev-open) #sections .section.live .prog .m.m2 .c { font-size: 18px; line-height: 1.6; }
   body.compact-map:not(.tv):not(.dev-open) #sections .section.live .prog .m.m3 .c { font-size: 13px; line-height: 2.2; }
-  body.compact-map:not(.tv):not(.dev-open) #sections .section.upnext .prog .c, body.compact-map:not(.tv):not(.dev-open) #sections .section.upnext .m .hold { font-size: 15px; }
-  body.compact-map:not(.tv):not(.dev-open) #sections .section.upnext .prog .m.m2 .c { font-size: 12px; line-height: 1.6; }
-  body.compact-map:not(.tv):not(.dev-open) #sections .section.upnext .prog .m.m3 .c { font-size: 10px; line-height: 1.9; }
-  body.compact-map:not(.tv):not(.dev-open) #sections .section.upnext .m .bt { font-size: 8px; }
 
   /* left: chord shapes (shrinks to whatever room is left) */
   body.tv #chords-card { flex: 1 1 0; min-height: 0; overflow: hidden; }
@@ -818,7 +819,6 @@
   body.tablet .own .cast-row { order: 4; margin-right: 0; flex-wrap: wrap; }
   body.tablet .own .own-msg:empty { display: none; }
   body.tablet .own .scroll-row button.secondary, body.tablet .cast-row button.secondary { font-size: 12px; padding: 8px 11px; margin: 0 6px 0 0; }
-  body.tablet #my-tempo { flex: 0 0 120px; width: 120px; }
   body.tablet .own .host-mark, body.tablet .own .song-pick, body.tablet .own .own-msg, body.tablet .own .own-me { flex: 0 0 100%; order: 5; }
   body.tablet .own .host-mark { margin-top: 6px; order: 0; }
   body.tablet .own .own-msg { margin-top: 4px; min-height: 0; }
@@ -846,6 +846,7 @@
     body.tablet:not(.dev-open):not(.no-lyrics) .chord .name { font-size: 18px; }
     body.tablet:not(.dev-open):not(.no-lyrics) #map-card { flex: 1 1 200px; min-height: 200px; overflow-y: auto; overscroll-behavior: contain; scroll-behavior: smooth; scrollbar-width: none; }
     body.tablet:not(.dev-open):not(.no-lyrics) #map-card::-webkit-scrollbar { display: none; }
+    body.tablet:not(.dev-open):not(.no-lyrics) #sections { max-height: none; overflow: visible; }
     body.tablet:not(.dev-open):not(.no-lyrics) #lyrics-card { flex: 1 0 260px; min-height: 0; display: flex; flex-direction: column; }
     body.tablet:not(.dev-open):not(.no-lyrics) #lyrics-card.hidden { display: none; }
     body.tablet:not(.dev-open):not(.no-lyrics) .lyrics { flex: 1 1 0; min-height: 0; max-height: none; padding: 13vh 0; }
@@ -1141,20 +1142,22 @@
       <div class="own hidden" id="own">
         <div class="host-mark" id="host-mark">Host dashboard</div>
         <div class="scroll-row">
-          <button class="secondary" id="scroll-start" type="button">Start over</button>
-          <button class="secondary" id="scroll-go" type="button">Play</button>
-          <button class="secondary" id="scroll-stop" type="button">Pause</button>
-          <button class="secondary hidden" id="scroll-back" type="button">Back to the music</button>
-          <button class="secondary hidden" id="share-stop" type="button">Stop sharing</button>
+          <button class="secondary icon-only" id="scroll-start" type="button" aria-label="Start over" title="Start over"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.6v14H6zM20 5v14L9.6 12z"/></svg></button>
+          <button class="secondary icon-only" id="scroll-go" type="button" aria-label="Play" title="Play"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+          <button class="secondary icon-only" id="scroll-stop" type="button" aria-label="Pause" title="Pause"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
+          <button class="secondary hidden" id="scroll-back" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg><span id="scroll-back-t">Back to the music</span></button>
+          <button class="secondary hidden" id="share-stop" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>Stop sharing</button>
         </div>
         <div class="scroll-row own-tempo">
           <span class="own-k">Tempo</span>
-          <input id="my-tempo" type="range" min="40" max="120" step="5" value="100">
+          <button class="secondary icon-only" id="tempo-down" type="button" aria-label="Slower" title="Slower"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10.5h14v3H5z"/></svg></button>
           <span class="own-v" id="my-tempo-val">100%</span>
+          <button class="secondary icon-only" id="tempo-up" type="button" aria-label="Faster" title="Faster"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 5h3v5.5H19v3h-5.5V19h-3v-5.5H5v-3h5.5z"/></svg></button>
         </div>
         <div class="scroll-row" id="own-served">
-          <button class="secondary" id="song-find" type="button">Find a song</button>
-          <button class="secondary" id="send-all" type="button">Send to everyone</button>
+          <button class="secondary" id="song-find" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M15.2 15.2l5.3 5.3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>Find a song</button>
+          <button class="secondary" id="send-all" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>Send to everyone</button>
+          <button class="secondary hidden" id="cast-screen" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z"/></svg><span id="cast-screen-t">Cast to screen</span></button>
           <a class="own-link hidden" id="host-link"></a>
         </div>
         <div class="song-pick hidden" id="song-pick">
@@ -1166,8 +1169,8 @@
       </div>
       <div class="join" id="join"><span id="cloud-qr" style="margin:0"></span><span>Scan to follow along</span></div>
       <div class="cast-row tv-hide house-only">
-        <button class="secondary" id="cast" type="button">Cast to TV</button>
-        <button class="secondary" id="cast-stop" type="button">Stop TV</button>
+        <button class="secondary" id="cast-tv" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z"/></svg>Cast to TV</button>
+        <button class="secondary" id="cast-stop" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>Stop TV</button>
         <span class="cast-msg" id="cast-msg"></span>
       </div>
     </section>
@@ -1486,7 +1489,7 @@
   // `now` is what both kinds of visitor end up with: the track (with where it was, and when on this device's clock),
   // whether it plays, and the next song.
   const now = { track: null, playing: false, error: null, next: null, last: null, look: store.get("look", "rockband"), level: store.get("level", "open") };
-  let queueFor = "", queueRead = 0, upcoming = [], guestBox = null, failures = 0, spotLive, steadyAt = null, oddAt = null;
+  let queueFor = "", queueRead = 0, upcoming = [], guestBox = null, guestLink = "", failures = 0, spotLive, steadyAt = null, oddAt = null;
   const apart = (was, is) => Math.abs(is.progress_ms - was.progress_ms - (is.fetched_at - was.fetched_at) * 1000);
 
   async function hostLook() {
@@ -1533,6 +1536,7 @@
     setTimeout(hostLook, wait * 1000);
   }
   function showQr(guest) {
+    if (guest && guest.link) guestLink = guest.link;
     if (!guest || !guest.qr || guestBox === guest.qr) return;
     guestBox = guest.qr;
     const box = document.getElementById("cloud-qr"); if (box) box.innerHTML = guestBox;
@@ -1822,7 +1826,8 @@
   const wide = window.innerWidth >= 1000 && !("ontouchstart" in window && window.innerWidth < 1200);
   const cloudApi = window.houseBandCloud = {
     role, fetchState, post, token, home, find, lead, leave, jamOn: () => !jam.old,
-    tv: role === "host" && (wantScreen ? wantScreen === "tv" : wide),     // the host's big screen is the TV screen
+    tv: (role === "host" && (wantScreen ? wantScreen === "tv" : wide)) || (role === "guest" && query.get("screen") === "tv"),     // the host's big screen is the TV screen
+    castLink: () => { const key = role === "guest" ? myKey : (/#g=([^&]+)/.exec(guestLink) || [])[1]; return key ? here + "?screen=tv#g=" + key : ""; },
     phoneLink: location.pathname + "?screen=phone",
     calls: () => calls,
   };
@@ -1831,7 +1836,7 @@
 
 </script>
 <script>
-const PAGE = "4b9d6689e4";
+const PAGE = "82ac840f5a";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1922,7 +1927,8 @@ let userScrolledAt = -1e9, lineChangedAt = 0;
 let free = { on: false, rate: 1, id: null, stopped: false, by: "" };
 let tvScrollSaid = 0;
 let moreSongs = { asked: "", list: [], timer: 0 };
-let pick = null, lead = { seq: 0, due: false }, myName = "", songs = null, ownSaid = 0, hurry = 0, seeking = false, renaming = false, leaveAsked = 0;
+let pick = null, lead = { seq: 0, due: false }, myName = "", songs = null, ownSaid = 0, hurry = 0, seeking = false, renaming = false, leaveAsked = 0, mapTouchedAt = -1e9;
+const nearScreen = { ready: false, on: false };
 try { myName = localStorage.getItem("hb-name") || ""; } catch (e) {}
 const isHost = !isTV && (cloud ? cloud.role === "host" : /[?&]host=1/.test(location.search));
 const whoAmI = () => myName || (isHost || (state && state.can_control) ? "Host" : "");
@@ -3256,6 +3262,10 @@ function liveSection(pos) {
     const up = !foundNext && !!nextName && (ownNext ? el.dataset.x === ownNext : el.dataset.n === nextName); if (up) foundNext = true;
     el.classList.toggle("live", on); el.classList.toggle("upnext", up);
   });
+  if (!isTV && !tabletColumns() && performance.now() - mapTouchedAt > 6000) {
+    const liveEl = document.querySelector("#sections .section.live"), box = $("sections");
+    if (liveEl) box.scrollTop += liveEl.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  }
   if (tabletColumns()) {
     const liveEl = document.querySelector("#sections .section.live"), box = $("map-card");
     if (liveEl && liveEl !== live.followed) {
@@ -3505,7 +3515,7 @@ $("regen").addEventListener("click", async () => {
   if (state) { state.arrangement_status = "working"; render(); }
 });
 async function castAction(path, busyText, doneText) {
-  const buttons = [$("cast"), $("cast-stop")];
+  const buttons = [$("cast-tv"), $("cast-stop")];
   buttons.forEach(b => b.disabled = true);
   $("cast-msg").textContent = busyText;
   try {
@@ -3514,7 +3524,7 @@ async function castAction(path, busyText, doneText) {
   } catch (e) { $("cast-msg").textContent = "Couldn't reach the server."; }
   buttons.forEach(b => b.disabled = false);
 }
-$("cast").addEventListener("click", () => castAction("/api/cast", "Sending to TV…", "On the TV ✓"));
+$("cast-tv").addEventListener("click", () => castAction("/api/cast", "Sending to TV…", "On the TV ✓"));
 $("cast-stop").addEventListener("click", () => castAction("/api/cast/stop", "Closing on TV…", "Closed on the TV"));
 document.querySelectorAll("#mode button").forEach(b => b.addEventListener("click", () => {
   if (!state || !state.track) return;
@@ -4760,13 +4770,17 @@ function scrollShow() {
   $("scroll-go").classList.toggle("spare", moving);
   $("scroll-stop").classList.toggle("spare", !moving);
   $("scroll-back").classList.toggle("hidden", !mine);
-  $("scroll-back").textContent = led && lead.by ? "Back to " + lead.by : "Back to the music";
+  $("scroll-back-t").textContent = led && lead.by ? "Back to " + lead.by : "Back to the music";
+  $("cast-screen").classList.toggle("hidden", !(cloud && cloud.castLink));
+  $("cast-screen-t").textContent = nearScreen.on ? "Stop casting" : "Cast to screen";
   $("share-stop").classList.toggle("hidden", !(isHost && led));
   $("own-me").classList.toggle("hidden", isHost || !myName);
   $("me-name").textContent = "You’re " + myName;
   $("me-leave").textContent = leaveAsked && performance.now() - leaveAsked < 4000 ? "Tap again to leave" : "Leave";
   $("send-all").classList.toggle("hidden", !t);
-  if (!seeking) { $("my-tempo").value = pct; $("my-tempo-val").textContent = pct + "%"; }
+  $("my-tempo-val").textContent = pct + "%";
+  $("tempo-down").disabled = !t || pct <= 40;
+  $("tempo-up").disabled = !t || pct >= 120;
   $("own-served").classList.toggle("hidden", !!cloud && !cloud.jamOn());
   $("host-link").classList.toggle("hidden", !(state && state.can_control));
   $("host-link").textContent = isHost ? "Full dashboard" : state && state.website ? "Host on the website" : "Host dashboard";
@@ -4785,7 +4799,31 @@ function nameAsk(again) {
   $("name-ask").classList.toggle("hidden", !again);
   if (again) { $("name-input").value = myName; $("name-input").focus(); }
 }
-function ownSay(text) { $("own-msg").textContent = text; ownSaid = performance.now(); }
+function ownSay(text, longer) { $("own-msg").textContent = text; ownSaid = performance.now() + (longer || 0); }
+const castContext = () => window.cast.framework.CastContext.getInstance();
+if (cloud && cloud.castLink && !isTV) {
+  window.__onGCastApiAvailable = ok => {
+    if (!ok || !window.cast || !window.cast.framework) return;
+    castContext().setOptions({ receiverApplicationId: "84912283", autoJoinPolicy: window.chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED });
+    castContext().addEventListener(window.cast.framework.CastContextEventType.SESSION_STATE_CHANGED, () => { nearScreen.on = !!castContext().getCurrentSession(); scrollShow(); });
+    nearScreen.ready = true; nearScreen.on = !!castContext().getCurrentSession();
+  };
+  const kit = document.createElement("script");
+  kit.src = "https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1";
+  document.head.appendChild(kit);
+}
+function castToScreen() {
+  const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (!nearScreen.ready) return ownSay(apple ? "On an iPhone or iPad: open Control Centre, tap Screen Mirroring and pick the TV." : "This browser can’t cast. Open this page in Chrome.", 8000);
+  if (castContext().getCurrentSession()) return castContext().endCurrentSession(true);
+  const link = cloud.castLink();
+  if (!link) return ownSay("Can’t cast yet. Try again in a moment.");
+  castContext().requestSession()
+    .then(() => castContext().getCurrentSession().sendMessage("urn:x-cast:com.madmod.dashcast", { url: link, force: true, reload: false, reload_time: 0 }))
+    .then(() => ownSay("On the screen."))
+    .catch(error => { if (error !== "cancel") ownSay("Couldn’t cast. Try again."); });
+}
+$("cast-screen").addEventListener("click", castToScreen);
 function pollSoon() { hurry = 2; if (!polling) poll(); }
 function sendToAll(off) {
   const t = state && state.track;
@@ -4870,12 +4908,33 @@ if (!isTV) {
   });
   if (isHost) { document.body.classList.add("host"); songsOpen(); }
 }
-$("my-tempo").addEventListener("input", () => {
+function tempoStep(by) {
   if (!state || !state.track) return;
-  const moving = !!state.playing;
-  freeSet(+$("my-tempo").value / 100);
+  const moving = !!state.playing, pct = free.on && free.id === state.track.id ? Math.round(free.rate * 100) : 100;
+  freeSet(Math.min(120, Math.max(40, pct + by)) / 100);
   if (!moving) freeStop();
   freeShow(); render();
+}
+$("tempo-down").addEventListener("click", () => tempoStep(-5));
+$("tempo-up").addEventListener("click", () => tempoStep(5));
+["touchstart", "wheel"].forEach(kind => $("sections").addEventListener(kind, () => { mapTouchedAt = performance.now(); }, { passive: true }));
+$("strip").addEventListener("click", e => {
+  const at = isTV ? -1 : Array.prototype.indexOf.call($("strip").children, e.target.closest("span"));
+  if (at < 0 || !timeline[at]) return;
+  mapTouchedAt = -1e9; jumpTo(timeline[at].t - offsetMs); freeShow();
+});
+function partShowing(entry) {
+  const parts = Array.from($("sections").children), exact = exactName(entry.name);
+  const own = parts.some(el => el.dataset.x === exact && el.dataset.x !== el.dataset.n);
+  return parts.filter(el => own ? el.dataset.x === exact : el.dataset.n === normName(entry.name))[0] || null;
+}
+$("sections").addEventListener("click", e => {
+  const part = isTV ? null : e.target.closest(".section");
+  if (!part) return;
+  const times = timeline.filter(entry => partShowing(entry) === part), now = songPos() + offsetMs;
+  const next = times.filter(entry => entry.t > now + 400)[0] || times[0];
+  if (!next) return;
+  mapTouchedAt = -1e9; jumpTo(next.t - offsetMs); freeShow();
 });
 function tvScroll(what) {
   if (!state || !state.track) { $("tv-scroll-msg").textContent = "Play a song first."; tvScrollSaid = performance.now(); return; }
