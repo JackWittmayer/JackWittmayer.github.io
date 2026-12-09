@@ -367,7 +367,6 @@
   .lyrics.unsynced { padding: 0; }
   .ly { color: var(--faint); font-size: 18px; line-height: 1.25; padding: 4px 6px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; transition: color .2s; }
   .ly.one { white-space: pre; overflow-wrap: normal; }      /* a sung line on one line: fitLyricLines sets it smaller when it is too wide */
-  .ly.measure { font-weight: 700; }
   .ly.soon { color: var(--dim); }
   .ly.cur { color: var(--text); font-weight: 700; background: var(--raised); }
   .unsynced .ly { color: var(--text); }
@@ -1835,7 +1834,7 @@
 
 </script>
 <script>
-const PAGE = "e4b2d3ba05";
+const PAGE = "f6b1e4a46c";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2711,28 +2710,34 @@ function fillGaps(chords, duration, a, v) {
   });
   if (grew) live.line = -2;
 }
-/* A sung line stays on one line (the owner, 2026-12-06: "4 measures shown at a time as one line instead of bleeding
-   over into other lines"): a line too wide for the screen is set smaller until it fits. Only a line that would
-   need to go under 62% wraps as before, at that size. */
+const lineSpill = (e, pad) => (e.scrollWidth - pad) / Math.max(1, e.clientWidth - pad);
+let lyricsFittedAt = 0;
 function fitLyricLines() {
   const els = lineEls.filter(e => !e.classList.contains("gap") && !e.classList.contains("crow"));
-  if (!els.length || !els[0].clientWidth) return;      // not on screen (another tab): done when it is
-  els.forEach(e => { e.style.fontSize = ""; e.classList.add("one", "measure"); });
+  if (!els.length || !els[0].clientWidth) return;
+  els.forEach(e => { e.style.fontSize = ""; e.classList.add("one", "cur"); });
   const cs = getComputedStyle(els[0]), pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
-  const size = els.map(e => parseFloat(getComputedStyle(e).fontSize)), need = els.map(e => (e.scrollWidth - pad) / Math.max(1, e.clientWidth - pad));
-  els.forEach((e, i) => {
-    e.classList.remove("measure");
-    if (need[i] <= 1) return;
-    const f = Math.max(.62, .985 / need[i]);
+  const size = els.map(e => parseFloat(getComputedStyle(e).fontSize)), need = els.map(e => lineSpill(e, pad));
+  const smallest = .62, shrink = (e, i, by) => {
+    const f = Math.max(smallest, by);
     e.style.fontSize = (size[i] * f).toFixed(2) + "px";
-    if (f * need[i] > 1) e.classList.remove("one");
-  });
+    if (f > by) e.classList.remove("one");
+    return f;
+  };
+  const scale = els.map((e, i) => need[i] > 1 ? shrink(e, i, .985 / need[i]) : 1);
+  const still = els.map(e => e.classList.contains("one") ? lineSpill(e, pad) : 0);
+  els.forEach((e, i) => { if (still[i] > 1) shrink(e, i, scale[i] * .985 / still[i]); e.classList.remove("cur"); });
+  lyricsFittedAt = $("lyrics").clientWidth;
   live.line = -2;
 }
 let lyricFitTimer = null;
 window.addEventListener("resize", () => { clearTimeout(lyricFitTimer); lyricFitTimer = setTimeout(fitLyricLines, 150); });
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitLyricLines);      // the lyric face is wider than what stands in for it while it loads
 if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", fitLyricLines);
+if (window.ResizeObserver) new ResizeObserver(() => {
+  const wide = $("lyrics").clientWidth;
+  if (wide && Math.abs(wide - lyricsFittedAt) > 1) { clearTimeout(lyricFitTimer); lyricFitTimer = setTimeout(fitLyricLines, 150); }
+}).observe($("lyrics"));
 
 /* Estimate when each chord is played: chords over words are spread across the time the line is sung,
    chord-only rows (intro, solo) are spread across the gap they sit in. */
@@ -3462,6 +3467,7 @@ function selfCheck() {
   if (cur && shown($("lyrics-card")) && performance.now() - lineChangedAt > 1200) {
     const rc = cur.getBoundingClientRect(), rl = $("lyrics").getBoundingClientRect();
     if (rc.top < rl.top - 1 || rc.bottom > rl.bottom + 1) bad.push("current lyric line is off-screen");
+    if (cur.scrollWidth > cur.clientWidth + 1) bad.push("current lyric line too wide by " + (cur.scrollWidth - cur.clientWidth));
   }
   const at = songPos() + offsetMs;
   if (shown($("highway")) && hwWidth && !$("hw-track").children.length && hwBlocks.some(b => b.end > at && b.t < at + 5000)) bad.push("highway empty");
