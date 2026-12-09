@@ -1295,11 +1295,13 @@
     return kept;
   }
   let storeError = "";
-  const jam = { lead: null, setAt: 0, people: [], who: "", old: false, oldAt: 0, wanted: {}, offered: {} };
+  const jam = { lead: null, setAt: 0, people: [], who: "", old: false, oldAt: 0, wanted: {}, offered: {}, finder: store.get("finder", ""), finderDown: 0, peeked: false };
   const jamTry = () => !jam.old || Date.now() - jam.oldAt > 30000;
   const jamMissing = e => { if (e.status === 404) { jam.old = true; jam.oldAt = Date.now(); } };
   function jamTake(got, sent, back) {
     if (got.people) jam.people = got.people;
+    const finder = got.state && got.state.finder;
+    if (typeof finder === "string" && /^https:\/\//.test(finder) && finder !== jam.finder) { jam.finder = finder; store.set("finder", finder); }
     if (got.lead && (!jam.lead || got.lead.seq !== jam.lead.seq)) { jam.lead = got.lead; jam.setAt = back - (back - sent) / 2 - (got.lead_age_ms || 0); }
   }
   async function follow() {
@@ -1358,10 +1360,22 @@
     } catch (e) { return { ok: false, error: e.status === 404 ? "sharing isn’t switched on yet" : "can’t reach the song store" }; }
   }
   const plain = text => String(text || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  async function findAtHome(asked) {
+    if (!jam.finder || Date.now() - jam.finderDown < 60000) return [];
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 2500);
+    try {
+      const answer = await fetch(jam.finder + encodeURIComponent(asked.slice(0, 80)), { signal: stop.signal });
+      if (!answer.ok) throw new Error("home " + answer.status);
+      const found = (await answer.json()).songs;
+      return (Array.isArray(found) ? found : []).filter(s => s && /^L[0-9]{1,12}$/.test(s.id)).map(s => ({ id: s.id.slice(1), trackName: String(s.title || ""),
+        artistName: String(s.artist || ""), albumName: String(s.album || ""), duration: (+s.duration_ms || 0) / 1000, syncedLyrics: !!s.synced }));
+    } catch (e) { jam.finderDown = Date.now(); return []; }
+    finally { clearTimeout(timer); }
+  }
   async function find(asked) {
-    const [ready, more] = await Promise.all([
-      rpc("hb_find", { k: myKey, q: asked.slice(0, 80) }).catch(() => []),
-      fetch("https://lrclib.net/api/search?q=" + encodeURIComponent(asked.slice(0, 80))).then(r => r.ok ? r.json() : []).catch(() => [])]);
+    const [ready, home] = await Promise.all([rpc("hb_find", { k: myKey, q: asked.slice(0, 80) }).catch(() => []), findAtHome(asked)]);
+    const more = home.length ? home :
+      await fetch("https://lrclib.net/api/search?q=" + encodeURIComponent(asked.slice(0, 80))).then(r => r.ok ? r.json() : []).catch(() => []);
     const have = {}, list = [];
     (Array.isArray(ready) ? ready : []).forEach(song => {
       have[plain(song.title) + "|" + plain((song.artist || "").split(", ")[0])] = true;
@@ -1475,8 +1489,12 @@
   }
   async function tellRoom() {      // friends' phones follow this
     const t = now.track || now.last, kept = t && songs[t.id];
+    if (!jam.finder && !jam.peeked) {
+      jam.peeked = true;
+      try { const sent = Date.now(), got = await follow(); jamTake(got, sent, Date.now()); } catch (e) {}
+    }
     try {
-      const told = await rpc("hb_host", { k: hostKey, new_state: { playing: now.playing, next: now.next, look: now.look, level: now.level,
+      const told = await rpc("hb_host", { k: hostKey, new_state: { playing: now.playing, next: now.next, look: now.look, level: now.level, finder: jam.finder || undefined,
         song_version: (kept && kept.version) || "", prefs: t ? prefs(t.id) : {},
         track: t ? Object.assign({}, t, { fetched_at: undefined, age_ms: Math.round(Date.now() - t.fetched_at * 1000) }) : null } });
       showQr(told && told.guest);
@@ -1507,7 +1525,7 @@
     if (store.get("spotify", null)) return;
     try {
       if (!jam.home) showQr((await rpc("hb_host", { k: hostKey, new_state: { playing: false, next: null, look: now.look, level: now.level,
-        song_version: "", prefs: {}, track: null, from: "quiet" } })).guest);
+        song_version: "", prefs: {}, track: null, from: "quiet", finder: jam.finder || undefined } })).guest);
       else if (!guestBox) {
         const said = jam.held.said, t = said.track;
         showQr((await rpc("hb_host", { k: hostKey, new_state: Object.assign({}, said,
@@ -1760,7 +1778,7 @@
 
 </script>
 <script>
-const PAGE = "432f44e69c";
+const PAGE = "82d77b76f4";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
