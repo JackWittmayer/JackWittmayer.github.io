@@ -229,6 +229,9 @@
   .own-v { margin-left: 8px; font-variant-numeric: tabular-nums; }
   #my-tempo { flex: 1 1 8em; max-width: 20em; }
   .own-link { font-size: 14px; color: var(--dim); text-decoration: underline; cursor: pointer; }
+  .own-me { font-size: 14px; color: var(--dim); margin-top: 6px; }
+  .own-me .own-link { display: inline-block; margin-left: 14px; padding: 6px 0; }
+  .name-ask .own-link { margin-left: 16px; }
   .own-msg { font-size: 13px; color: var(--dim); margin-top: 8px; min-height: 1.2em; }
   .song-pick { margin-top: 8px; }
   .song-pick input, .name-ask input { font: inherit; width: 100%; box-sizing: border-box; padding: 9px 12px; background: var(--raised); color: var(--text); border: 1px solid var(--border); border-radius: 10px; }
@@ -843,9 +846,10 @@
   <div class="next-tag">Up next</div><div class="next-title" id="next-title"></div><div class="next-artist" id="next-artist"></div>
   <div class="next-chords" id="next-chords"></div></div></aside>
 <div class="name-ask hidden" id="name-ask"><form id="name-form">
-  <div class="name-t">What’s your name?</div>
+  <div class="name-t" id="name-t">What’s your name?</div>
   <input id="name-input" maxlength="24" autocomplete="given-name" placeholder="Your name">
-  <button class="secondary" type="submit">Join</button>
+  <button class="secondary" id="name-go" type="submit">Join</button>
+  <a class="own-link hidden" id="name-cancel" href="#">Cancel</a>
 </form></div>
 <nav class="tabs hidden" id="tabs">
   <button type="button" data-tab="play" class="on">Play along</button>
@@ -1138,6 +1142,7 @@
           <div class="song-list" id="song-list"></div>
         </div>
         <div class="own-msg" id="own-msg"></div>
+        <div class="own-me hidden" id="own-me"><span id="me-name"></span><a class="own-link" id="me-rename" href="#">Rename</a><a class="own-link" id="me-leave" href="#">Leave</a></div>
       </div>
       <div class="join" id="join"><span id="cloud-qr" style="margin:0"></span><span>Scan to follow along</span></div>
       <div class="cast-row tv-hide house-only">
@@ -1271,7 +1276,7 @@
   };
   const hash = new URLSearchParams(location.hash.slice(1)), query = new URLSearchParams(location.search);
   if (hash.get("host")) store.set("host", hash.get("host"));
-  if (hash.get("g")) store.set("guest", hash.get("g"));
+  if (hash.get("g")) { store.set("guest", hash.get("g")); store.set("left", null); }
   if (hash.get("access_token") && hash.get("refresh_token"))      // back from the account sign-in (Google, through the store)
     store.set("account", { access: hash.get("access_token"), refresh: hash.get("refresh_token"), until: Date.now() + ((+hash.get("expires_in") || 3600) - 60) * 1000 });
   const accountError = hash.get("error_description") || "";
@@ -1629,6 +1634,7 @@
     } catch (e) { account.state = store.get("account", null) ? "trouble" : "none"; }
     gate();
   }
+  function leave() { store.set("guest", null); store.set("left", true); location.replace(location.pathname); }
   function signOut() { ["account", "host", "spotify", "pkce", "email"].forEach(name => store.set(name, null)); location.replace(location.pathname); }
   const clean = text => String(text || "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
   function gate() {
@@ -1650,6 +1656,7 @@
          <button class="secondary" id="cloud-again" type="button">Check again</button>` + out :
       account.state === "trouble" ?
         `<p>Can’t connect right now.</p><button class="secondary" id="cloud-again" type="button">Try again</button>` + out :
+        (store.get("left", false) ? `<p><b>You’ve left the jam.</b> Scan the code on its screen to join again.</p>` : "") +
         `<p>A jam screen that follows Spotify: chords and lyrics for whatever is playing.</p>
          <button class="secondary" id="cloud-google" type="button">Sign in with Google</button>` +
          (site.spotify_accounts ? `<button class="secondary" id="cloud-spotify" type="button">Sign in with Spotify</button>` : "") +
@@ -1785,7 +1792,7 @@
 
   const wide = window.innerWidth >= 1000 && !("ontouchstart" in window && window.innerWidth < 1200);
   const cloudApi = window.houseBandCloud = {
-    role, fetchState, post, token, home, find, lead, jamOn: () => !jam.old,
+    role, fetchState, post, token, home, find, lead, leave, jamOn: () => !jam.old,
     tv: role === "host" && (wantScreen ? wantScreen === "tv" : wide),     // the host's big screen is the TV screen
     phoneLink: location.pathname + "?screen=phone",
     calls: () => calls,
@@ -1795,7 +1802,7 @@
 
 </script>
 <script>
-const PAGE = "4d53c1c70c";
+const PAGE = "3449902762";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1885,7 +1892,7 @@ let userScrolledAt = -1e9, lineChangedAt = 0;
 let free = { on: false, rate: 1, id: null, stopped: false, by: "" };
 let tvScrollSaid = 0;
 let moreSongs = { asked: "", list: [], timer: 0 };
-let pick = null, lead = { seq: 0, due: false }, myName = "", songs = null, ownSaid = 0, hurry = 0, seeking = false;
+let pick = null, lead = { seq: 0, due: false }, myName = "", songs = null, ownSaid = 0, hurry = 0, seeking = false, renaming = false, leaveAsked = 0;
 try { myName = localStorage.getItem("hb-name") || ""; } catch (e) {}
 const isHost = !isTV && (cloud ? cloud.role === "host" : /[?&]host=1/.test(location.search));
 const whoAmI = () => myName || (isHost || (state && state.can_control) ? "Host" : "");
@@ -3432,7 +3439,7 @@ async function poll() {
     document.body.classList.toggle("guest", !isTV && s.can_control === false);
     if (document.body.classList.contains("rb") !== (s.look !== "classic")) { document.body.classList.toggle("rb", s.look !== "classic"); drawn = {}; }
     $("tabs").classList.toggle("hidden", isTV || isHost || !s.can_control);
-    $("name-ask").classList.toggle("hidden", !(s.can_control === false && !isTV && !isHost && !earKey && !myName));   // friends on the Wi-Fi: look, don't touch
+    $("name-ask").classList.toggle("hidden", !(s.can_control === false && !isTV && !isHost && !earKey && (!myName || renaming)));   // friends on the Wi-Fi: look, don't touch
     if (held && s.track && held.id === s.track.id && performance.now() < held.until) s.prefs = Object.assign({}, s.prefs, held.values);
     if (state && (s.clock || "") !== (state.clock || "")) clockTrim = 0;
     if (free.on) {      // practice tempo goes on through Spotify's "paused"; another song, or the end of this one, ends it
@@ -4712,6 +4719,9 @@ function scrollShow() {
   $("scroll-back").classList.toggle("hidden", !mine);
   $("scroll-back").textContent = led && lead.by ? "Back to " + lead.by : "Back to the music";
   $("share-stop").classList.toggle("hidden", !(isHost && led));
+  $("own-me").classList.toggle("hidden", isHost || !myName);
+  $("me-name").textContent = "You’re " + myName;
+  $("me-leave").textContent = leaveAsked && performance.now() - leaveAsked < 4000 ? "Tap again to leave" : "Leave";
   $("send-all").classList.toggle("hidden", !t);
   if (!seeking) { $("my-tempo").value = pct; $("my-tempo-val").textContent = pct + "%"; }
   $("own-served").classList.toggle("hidden", !!cloud && !cloud.jamOn());
@@ -4723,6 +4733,14 @@ function scrollShow() {
   $("tv-scroll-back").classList.toggle("hidden", !held);
   if (!tvScrollSaid || performance.now() - tvScrollSaid > 4000) $("tv-scroll-msg").textContent = !held ? "The TV follows Spotify. Start runs it by itself from where this screen is, at the tempo above, even with Spotify paused."
     : held.running ? `The TV is scrolling by itself at ${Math.round(held.rate * 100)}%.` : "The TV is stopped.";
+}
+function nameAsk(again) {
+  renaming = again;
+  $("name-t").textContent = again ? "Change your name" : "What’s your name?";
+  $("name-go").textContent = again ? "Save" : "Join";
+  $("name-cancel").classList.toggle("hidden", !again);
+  $("name-ask").classList.toggle("hidden", !again);
+  if (again) { $("name-input").value = myName; $("name-input").focus(); }
 }
 function ownSay(text) { $("own-msg").textContent = text; ownSaid = performance.now(); }
 function pollSoon() { hurry = 2; if (!polling) poll(); }
@@ -4787,7 +4805,15 @@ if (!isTV) {
     e.preventDefault();
     const given = $("name-input").value.trim().replace(/\s+/g, " ").slice(0, 24); if (!given) return;
     myName = given; try { localStorage.setItem("hb-name", given); } catch (error) {}
-    $("name-ask").classList.add("hidden"); pollSoon();
+    nameAsk(false); scrollShow(); pollSoon();
+  });
+  $("name-cancel").addEventListener("click", e => { e.preventDefault(); nameAsk(false); });
+  $("me-rename").addEventListener("click", e => { e.preventDefault(); nameAsk(true); });
+  $("me-leave").addEventListener("click", e => {
+    e.preventDefault();
+    if (!leaveAsked || performance.now() - leaveAsked > 4000) { leaveAsked = performance.now(); scrollShow(); setTimeout(scrollShow, 4100); return; }
+    leaveAsked = 0; myName = ""; try { localStorage.removeItem("hb-name"); } catch (error) {}
+    if (cloud && cloud.leave) cloud.leave(); else { scrollShow(); pollSoon(); }
   });
   if (isHost) { document.body.classList.add("host"); songsOpen(); }
 }
