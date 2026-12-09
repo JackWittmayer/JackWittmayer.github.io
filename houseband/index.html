@@ -1839,7 +1839,7 @@
 
 </script>
 <script>
-const PAGE = "05da8ed5f0";
+const PAGE = "8f089cb79c";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2164,6 +2164,11 @@ function realPitch(a) {
   realPitchKept = { of: lyrics, capo, value: best };
   return best;
 }
+const anyInstrument = on => !!(on.guitar || on.ukulele || on.bass || on.piano);
+function instrumentsOn() {
+  const on = Object.assign({ guitar: true }, (state && state.instruments) || {});
+  return anyInstrument(on) ? on : Object.assign(on, { guitar: true });
+}
 const pitchOf = v => v.pitch == null ? v.capo || 0 : v.pitch;
 function shownChord(name, v) {
   if (!personal()) return name;
@@ -2429,7 +2434,7 @@ function renderSheet(a, mode) {
   $("easy").innerHTML = easy.length ? `<span class="easy-label">${hard.length ? "Easy ones:" : "All easy:"}</span>` +
     easy.map(c => `<span class="mini">${esc(c.name)}${c.frets ? chordSVG(c.frets) : ""}</span>`).join("") : "";
   $("easy").style.marginTop = hard.length ? "" : "0";
-  const on = mine ? { [inst]: true } : (state && state.instruments) || { guitar: true };
+  const on = mine ? { [inst]: true } : instrumentsOn();
   $("chords").classList.toggle("hidden", !hard.length || !on.guitar);
   $("easy").classList.toggle("hidden", !on.guitar);
   $("others").innerHTML = mine ? otherInstrumentsHTML(list, 0, on) : otherInstrumentsHTML(v.chords, pitchOf(v), on);
@@ -3574,8 +3579,9 @@ document.querySelectorAll("#mode button").forEach(b => b.addEventListener("click
 }));
 document.querySelectorAll("#inst button").forEach(b => b.addEventListener("click", () => {
   if (!state) return;
-  const on = Object.assign({ guitar: true }, state.instruments || {});
+  const on = instrumentsOn();
   on[b.dataset.inst] = !on[b.dataset.inst];
+  if (!anyInstrument(on)) return;
   state.instruments = on; render();
   post("/api/instruments", { instruments: on }).catch(() => {});
 }));
