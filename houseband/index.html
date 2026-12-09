@@ -1054,10 +1054,6 @@
       <button class="pill" type="button" data-look="rockband">Rock Band</button><button class="pill" type="button" data-look="classic">Plain</button>
       <span class="dev-msg">every screen</span>
     </div>
-    <div class="rh-row"><span class="rh-k">Lyrics</span>
-      <button class="pill" id="scr-words" type="button">Words light up as they’re sung</button>
-      <span class="dev-msg">the line is on its real time; the word within it is an estimate</span>
-    </div>
     <div class="rh-row hidden" id="scr-speakers"><span class="rh-k">Plays on</span>
       <button class="pill" type="button" data-speakers="away">Living room speakers</button><button class="pill" type="button" data-speakers="here">The Mac mini itself</button><button class="pill" id="scr-macbook" type="button">My MacBook</button>
       <span class="dev-msg" id="scr-speakers-msg">pressing one moves the song there (from its start). The Mac mini itself is the exact one for timing.</span>
@@ -1839,7 +1835,7 @@
 
 </script>
 <script>
-const PAGE = "8f089cb79c";
+const PAGE = "e4b2d3ba05";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2406,11 +2402,6 @@ function renderSheet(a, mode) {
   (v.chords || []).forEach(c => { if (!chordDict[c.name]) chordDict[c.name] = c; });
 
   const tm = a.timing || { bpm: a.bpm || 90, beats_per_bar: 4 };
-  const slots = (v.strum && v.strum.slots) || [];
-  $("strum-card").classList.toggle("hidden", !slots.length);
-  drawStrum($("strum"), v.strum);
-  $("strum-desc").textContent = (v.strum && v.strum.description) || "";
-  $("tempo").textContent = `${Math.round(tm.bpm)} BPM`;
 
   let list = v.chords;
   if (mine) {                      // this person's chords: renamed for their instrument and key
@@ -2441,12 +2432,6 @@ function renderSheet(a, mode) {
   document.body.classList.toggle("slim-shapes", !hard.length && !$("others").innerHTML.trim());      // only the row of small shapes: the TV gives the room to the song map
   document.querySelectorAll("#inst button").forEach(b => b.classList.toggle("on", !!on[b.dataset.inst]));
 
-  $("sections").innerHTML = v.sections.map((s, i) => `<div class="section" data-n="${esc(normName(s.name))}" data-x="${esc(exactName(s.name))}">` +
-    `<div class="section-head"><span class="section-name">${esc(s.name)}</span>` +
-    (s.note ? `<span class="section-note">${esc(s.note)}</span>` : "") + `</div>` +
-    `<div class="prog" data-idx="${v.idx}"${s.heard ? " data-heard" : ""} data-rows="${s.heard ? s.heard.lines : s.rows ? s.rows.length : 0}"${s.rows && s.rows.length > 2 ? ` data-more="+ ${s.rows.length - 2} more ${s.rows.length === 3 ? "line" : "lines"}"` : ""} data-bars="${s.rows ? 0 : s.progression.filter(c => c === "|").length + 1}">${progHTML(s, name)}</div></div>`).join("");
-  live.mapRow = null;
-  Array.from(document.querySelectorAll("#sections .prog")).forEach(p => mapWindow(p, -1));
 
   $("chips").innerHTML = [
     `${Math.round(tm.bpm)} BPM${a.bpm_source && a.bpm_source !== "estimate" ? " (" + a.bpm_source + ")" : ""}`,
@@ -2952,8 +2937,7 @@ function render() {
     $("device").textContent = "";
   }
   const a = arrangement, st = s.arrangement_status, mode = currentMode();
-  ["hero", "chords-card", "map-card", "details"].forEach(id => $(id).classList.toggle("hidden", !a));
-  if (!a) $("strum-card").classList.add("hidden");
+  ["hero", "chords-card", "details"].forEach(id => $(id).classList.toggle("hidden", !a));
   let changed = false;
   const mineKey = personal() ? JSON.stringify(my) : "";
   const sheetKey = a ? [t.id, a.made_at, mode, lyricsVersion, JSON.stringify(s.instruments || {}), mineKey].join("|") : null;
@@ -2965,8 +2949,6 @@ function render() {
   if (drawn.nudge !== syncOffset() + "|" + viewerRhythm()) { drawn.nudge = syncOffset() + "|" + viewerRhythm(); changed = true; }
   if (drawn.timeline !== tlKey) {
     timeline = tl; drawn.timeline = tlKey; live.section = -2; changed = true;
-    const names = timeline.length ? timeline.map(x => x.name) : (a && a.structure) || [];
-    $("strip").innerHTML = names.map(n => `<span class="${/bridge|middle/i.test(n) ? "bridge" : ""}">${esc(n)}</span>`).join("");
   }
   $("regen").disabled = st === "working";
   $("regen").textContent = st === "working" ? "Re-thinking…" : "Re-think these chords";
@@ -3239,7 +3221,7 @@ function chordWords(l, at) {
   for (let j = last[0] + 1; j < at.length; j++) out[j] = Math.max(last[1] + (j - last[0]) * 60, at[j] + (last[1] - at[last[0]]));
   return out;
 }
-const viewerWords = () => !state || state.viewer_words !== false;      // switched in the Developer tab ("Screens")
+const viewerWords = () => false;
 const rhythmHeard = () => !!(lyrics && lyrics.sync && (lyrics.sync.beats || []).length);     // this song has been listened to: its beat is known
 // words light up one by one only on songs whose rhythm has been heard (the owner, 2026-12-05)
 function lineWords(cur) {          // the line being sung has changed: find its words and when each is due
@@ -3762,7 +3744,6 @@ function renderDev() {
   const here = d.settings ? d.settings.speakers_here : null;      // null: one set of speakers only, nothing to choose
   $("scr-speakers").classList.toggle("hidden", here == null);
   document.querySelectorAll("#scr-speakers [data-speakers]").forEach(b => b.classList.toggle("on", (b.dataset.speakers === "here") === !!here));
-  $("scr-words").classList.toggle("on", !(d.settings && d.settings.viewer_words === false));
   $("scr-sound").classList.toggle("on", !!(d.settings && d.settings.laptop_sound));
   document.querySelectorAll("#dev [data-look]").forEach(b => b.classList.toggle("on", (b.dataset.look === "classic") === (!!state && state.look === "classic")));
   const modeNow = currentMode();
@@ -3921,7 +3902,6 @@ $("scr-macbook").addEventListener("click", () => {      // Spotify's own app on 
     .catch(() => { say.textContent = "Couldn’t reach the server."; });
 });
 $("scr-rhythm").addEventListener("click", () => setSetting("viewer_rhythm", !$("scr-rhythm").classList.contains("on"), $("scr-rhythm")));
-$("scr-words").addEventListener("click", () => setSetting("viewer_words", !$("scr-words").classList.contains("on"), $("scr-words")));
 $("scr-sound").addEventListener("click", () => setSetting("laptop_sound", !$("scr-sound").classList.contains("on"), $("scr-sound")));
 async function screenCast(path, busy, done) {
   $("scr-msg").textContent = busy;
