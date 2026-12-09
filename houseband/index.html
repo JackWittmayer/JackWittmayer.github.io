@@ -1606,8 +1606,8 @@
   // ---------- the front door: who are you, and signing in ----------
   // An account (made with Google, kept by the store) is what lets a browser host; the owner approves each one.
   let account = { state: store.get("account", null) ? "checking" : "none", email: "", error: accountError };
-  function accountSignIn(provider) {
-    location.href = site.supabase + "/auth/v1/authorize?" + new URLSearchParams({ provider, redirect_to: here });
+  function accountSignIn(provider, choose) {
+    location.href = site.supabase + "/auth/v1/authorize?" + new URLSearchParams(Object.assign({ provider, redirect_to: here }, choose ? { prompt: "select_account" } : {}));
   }
   async function accountToken() {
     const kept = store.get("account", null);
@@ -1731,6 +1731,7 @@
     if (!box) { box = document.createElement("div"); box.id = "cloud-gate"; document.body.appendChild(box); }
     const show = (inner) => { box.innerHTML = `<div class="box"><div class="mark">House <b>Band</b></div>` + inner + `</div>`;
       const g = document.getElementById("cloud-google"); if (g) g.addEventListener("click", () => { g.disabled = true; accountSignIn("google"); });
+      const o = document.getElementById("cloud-other"); if (o) o.addEventListener("click", () => { o.disabled = true; store.set("account", null); store.set("email", null); accountSignIn("google", true); });
       const b = document.getElementById("cloud-back"); if (b) b.addEventListener("click", e => { e.preventDefault(); store.set("want-dev", null); location.replace(location.pathname); }); };
     const back = `<p class="small"><a href="#" id="cloud-back">Back to House Band</a></p>`;
     if (!store.get("account", null)) return show(`<p>Developer dashboard: sign in as House Band’s owner.</p><button class="secondary" id="cloud-google" type="button">Sign in with Google</button>` + back);
@@ -1741,7 +1742,7 @@
       const got = await r.json().catch(() => ({}));
       if (r.ok && /^https:\/\//.test(got.link || "")) { store.set("want-dev", null); location.replace(got.link); return; }
       if (r.status === 401) { store.set("account", null); return devDoor(); }
-      show((r.status === 403 ? `<p>Only House Band’s owner can open the developer dashboard.</p>` : `<p>The developer dashboard isn’t ready yet. Try again in a minute.</p>`) + back);
+      show((r.status === 403 ? `<p>Only House Band’s owner can open the developer dashboard.</p><button class="secondary" id="cloud-other" type="button">Sign in with another account</button>` : `<p>The developer dashboard isn’t ready yet. Try again in a minute.</p>`) + back);
     } catch (e) { show(`<p>Can’t connect right now.</p>` + back); }
   }
 
@@ -1802,7 +1803,7 @@
 
 </script>
 <script>
-const PAGE = "3449902762";
+const PAGE = "c1d1f310a7";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
