@@ -535,6 +535,19 @@
   body.tv.compact-map #sections .section.upnext .section-name::after { content: "NEXT"; margin-left: .6vw; font-size: .8vw; letter-spacing: .1em; color: var(--dim); }
   body.tv.compact-map #sections .section.upnext .prog .c { font-size: 1.5vw; }
   body.tv.compact-map #sections .section.upnext .prog .bar { height: 2.2vh; }
+  body.compact-map:not(.tv):not(.dev-open) #sections { display: flex; flex-direction: column; }
+  body.compact-map:not(.tv):not(.dev-open) #sections .section { display: none; }
+  body.compact-map:not(.tv):not(.dev-open) #sections .section.live { display: block; order: -2; }
+  body.compact-map:not(.tv):not(.dev-open) #sections .section.upnext { display: block; order: -1; opacity: .6; margin-top: 4px; }
+  body.compact-map:not(.tv):not(.dev-open) #sections .section.upnext .section-name::after { content: "NEXT"; margin-left: 8px; font-size: 11px; letter-spacing: .1em; color: var(--dim); }
+  body.compact-map:not(.tv):not(.dev-open) #sections .section.live .section-name { font-size: 19px; }
+  body.compact-map:not(.tv):not(.dev-open) #sections .section.live .prog .c, body.compact-map:not(.tv):not(.dev-open) #sections .section.live .m .hold { font-size: 24px; }
+  body.compact-map:not(.tv):not(.dev-open) #sections .section.live .prog .m.m2 .c { font-size: 18px; line-height: 1.6; }
+  body.compact-map:not(.tv):not(.dev-open) #sections .section.live .prog .m.m3 .c { font-size: 13px; line-height: 2.2; }
+  body.compact-map:not(.tv):not(.dev-open) #sections .section.upnext .prog .c, body.compact-map:not(.tv):not(.dev-open) #sections .section.upnext .m .hold { font-size: 15px; }
+  body.compact-map:not(.tv):not(.dev-open) #sections .section.upnext .prog .m.m2 .c { font-size: 12px; line-height: 1.6; }
+  body.compact-map:not(.tv):not(.dev-open) #sections .section.upnext .prog .m.m3 .c { font-size: 10px; line-height: 1.9; }
+  body.compact-map:not(.tv):not(.dev-open) #sections .section.upnext .m .bt { font-size: 8px; }
 
   /* left: chord shapes (shrinks to whatever room is left) */
   body.tv #chords-card { flex: 1 1 0; min-height: 0; overflow: hidden; }
@@ -1113,7 +1126,6 @@
         </div>
         <div class="scroll-row" id="own-served">
           <button class="secondary" id="song-find" type="button">Find a song</button>
-          <button class="secondary" id="send-all" type="button">Send to everyone</button>
           <a class="own-link hidden" id="host-link"></a>
         </div>
         <div class="song-pick hidden" id="song-pick">
@@ -1290,7 +1302,7 @@
       kept.known = !!got.known;
       if (got.song) { kept.song = got.song; kept.version = got.version; }
       storeError = "";
-    } catch (e) { storeError = e.status === 401 || e.status === 403 ? "This link no longer works. Scan the code on the screen again." : "Can’t reach the song store"; }
+    } catch (e) { storeError = e.status === 401 || e.status === 403 ? "This link no longer works. Scan the code on the screen again." : "Can’t connect right now"; }
     kept.asking = false;
     return kept;
   }
@@ -1345,6 +1357,7 @@
     });
   }
   async function lead(told) {
+    if (role !== "host") return { ok: false, error: "only the host can do that" };
     const by = String(told.by || "").trim().replace(/\s+/g, " ").slice(0, 24) || "Someone";
     let shaped = { off: true, by };
     if (!told.off) {
@@ -1357,7 +1370,7 @@
       const sent = Date.now(), got = await rpc("hb_lead", { k: myKey, new_lead: shaped });
       jamTake(got, sent, Date.now());
       return { ok: true, lead: shownLead() };
-    } catch (e) { return { ok: false, error: e.status === 404 ? "sharing isn’t switched on yet" : "can’t reach the song store" }; }
+    } catch (e) { return { ok: false, error: e.status === 404 ? "sharing isn’t switched on yet" : e.status === 401 || e.status === 403 ? "only the host can do that" : "can’t connect right now" }; }
   }
   const plain = text => String(text || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   async function findAtHome(asked) {
@@ -1500,7 +1513,7 @@
       showQr(told && told.guest);
       storeError = "";
     } catch (e) { if ((e.status === 401 || e.status === 403) && store.get("account", null)) { store.set("host", null); location.replace(location.pathname); return; }   // approval taken away: back to the front door
-      storeError = e.status === 401 || e.status === 403 ? "This screen’s host key no longer works: open your host link again." : "Can’t reach the song store"; }
+      storeError = e.status === 401 || e.status === 403 ? "This screen can no longer host. Open your host link again." : "Can’t connect right now"; }
   }
   async function guestLook() {
     try {
@@ -1518,7 +1531,7 @@
         if (now.track) { const kept = songs[now.track.id]; await loadSong(now.track.id, !kept || kept.version !== (said.song_version || "")); }
       }
       storeError = "";
-    } catch (e) { storeError = e.status === 401 || e.status === 403 ? "This link no longer works. Scan the code on the screen again." : "Can’t reach the song store"; }
+    } catch (e) { storeError = e.status === 401 || e.status === 403 ? "This link no longer works. Scan the code on the screen again." : "Can’t connect right now"; }
     setTimeout(guestLook, document.hidden ? 15000 : 2000);
   }
   async function quietLook() {
@@ -1548,7 +1561,7 @@
     const state = { track: t, playing: wantId ? false : now.playing, lead: led, chosen: !!wantId, people: jam.people, spotify_error: now.error || storeError || null, can_control: false,
       arrangement_version: (t && song.arrangement_version) || "", lyrics_version: t ? song.lyrics_version || "none:" + t.id + ":" + (kept && kept.known ? 1 : 0) : "",
       arrangement_status: song.arrangement ? "ready" : t ? "working" : "idle", arrangement_error: null,
-      arrangement_step: t && !song.arrangement ? (kept && kept.known ? "Looking up the chords" : "New song: the home server is getting it ready") : null,
+      arrangement_step: t && !song.arrangement ? (kept && kept.known ? "Looking up the chords" : "New song: getting it ready") : null,
       prefs: t ? Object.assign({}, following ? now.hostPrefs : null, prefs(t.id)) : {},
       offset_ms: store.get("offset", 0), level: now.level, instruments: store.get("instruments", { guitar: true }),
       learned_offset_ms: 0, learned_from: 0, next: now.next, viewer_rhythm: false, viewer_words: false,   /* no word-by-word lighting on the website for now (the owner, 2026-12-05) */ look: now.look,
@@ -1632,7 +1645,7 @@
          <p>House Band’s owner has to approve you before you can host. Ask them, then check again.</p>
          <button class="secondary" id="cloud-again" type="button">Check again</button>` + out :
       account.state === "trouble" ?
-        `<p>Can’t reach House Band’s store right now.</p><button class="secondary" id="cloud-again" type="button">Try again</button>` + out :
+        `<p>Can’t connect right now.</p><button class="secondary" id="cloud-again" type="button">Try again</button>` + out :
         `<p>A jam screen that follows Spotify: chords and lyrics for whatever is playing.</p>
          <button class="secondary" id="cloud-google" type="button">Sign in with Google</button>` +
          (site.spotify_accounts ? `<button class="secondary" id="cloud-spotify" type="button">Sign in with Spotify</button>` : "") +
@@ -1717,8 +1730,8 @@
       const got = await r.json().catch(() => ({}));
       if (r.ok && /^https:\/\//.test(got.link || "")) { store.set("want-dev", null); location.replace(got.link); return; }
       if (r.status === 401) { store.set("account", null); return devDoor(); }
-      show((r.status === 403 ? `<p>Only House Band’s owner can open the developer dashboard.</p>` : `<p>The house server hasn’t said where its dashboard is. Try again in a minute.</p>`) + back);
-    } catch (e) { show(`<p>Can’t reach House Band’s store right now.</p>` + back); }
+      show((r.status === 403 ? `<p>Only House Band’s owner can open the developer dashboard.</p>` : `<p>The developer dashboard isn’t ready yet. Try again in a minute.</p>`) + back);
+    } catch (e) { show(`<p>Can’t connect right now.</p>` + back); }
   }
 
   async function start() {
@@ -1778,7 +1791,7 @@
 
 </script>
 <script>
-const PAGE = "82d77b76f4";
+const PAGE = "5120743979";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2895,8 +2908,8 @@ function render() {
     if (isTV) {
       arrangeTV(lineEls.length === 0);
       document.body.classList.toggle("tv-wait", !a);
-      document.body.classList.toggle("compact-map", !!a && timeline.length > 0 && lineEls.length > 0);
     }
+    document.body.classList.toggle("compact-map", !!a && timeline.length > 0 && lineEls.length > 0);
     scheduleFit();
   }
   renderRhythm();
@@ -4696,7 +4709,6 @@ function scrollShow() {
   $("scroll-back").textContent = isHost ? "Back to Spotify" : led && lead.by ? "Back to " + lead.by : "Back to the music";
   if (!seeking) { $("my-tempo").value = pct; $("my-tempo-val").textContent = pct + "%"; }
   $("own-served").classList.toggle("hidden", !!cloud && !cloud.jamOn());
-  $("send-all").classList.toggle("hidden", isHost || !t);
   $("host-link").classList.toggle("hidden", !(state && state.can_control));
   $("host-link").textContent = isHost ? "Full dashboard" : state && state.website ? "Host on the website" : "Host dashboard";
   $("host-link").href = isHost ? location.pathname : state && state.website ? state.website : location.pathname + "?host=1";
@@ -4710,6 +4722,7 @@ function scrollShow() {
 function ownSay(text) { $("own-msg").textContent = text; ownSaid = performance.now(); }
 function pollSoon() { hurry = 2; if (!polling) poll(); }
 function sendToAll(off, song) {
+  if (!isHost) return;
   const t = state && state.track;
   if (!off && !song && !t) return;
   const told = off ? { off: true } : song ? { id: song, pos_ms: 0, rate: 1, running: false, duration_ms: 0 }
@@ -4720,10 +4733,9 @@ function sendToAll(off, song) {
       if (!r.ok) { ownSay("Couldn’t send: " + (r.error || "try again")); return; }
       if (!off && !song) {
         lead = { seq: r.lead.seq, due: false, off: false, id: r.lead.id, rate: r.lead.rate, running: r.lead.running, pos: r.lead.pos_ms, at: performance.now() - (r.lead.now - r.lead.at) * 1000, by: r.lead.by };
-        if (!isHost) ownSay("Sent to everyone.");
       }
       pollSoon();
-    }).catch(() => ownSay("Couldn’t reach the server."));
+    }).catch(() => ownSay("Couldn’t connect. Try again."));
 }
 function hostTakes() { if (isHost && state && state.playing && !free.on && !state.chosen) post("/api/dev/transport", { do: "pause" }).catch(() => {}); }
 function hostDid() { if (isHost) sendToAll(false); }
@@ -4767,7 +4779,6 @@ if (!isTV) {
     if (isHost) sendToAll(false, id); else { pick = id; freeOff(); freeShow(); $("song-pick").classList.add("hidden"); pollSoon(); }
     ownSay("Loading that song…");
   });
-  $("send-all").addEventListener("click", () => sendToAll(false));
   $("name-form").addEventListener("submit", e => {
     e.preventDefault();
     const given = $("name-input").value.trim().replace(/\s+/g, " ").slice(0, 24); if (!given) return;
