@@ -226,7 +226,7 @@
   .scroll-row button { padding: 6px 12px; font-size: 14px; margin-right: 8px; }
   .scroll-row button:disabled { opacity: .35; }
   body.tv .own { display: none; }
-  body.tv.hands .own { display: flex; position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 45; align-items: center; margin: 0; padding: 8px 14px; background: rgba(12, 12, 16, .95); border: 1px solid var(--border); border-radius: 16px; opacity: 0; pointer-events: none; transition: opacity .25s; }
+  body.tv.hands .own { display: flex; width: max-content; max-width: 96vw; position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 45; align-items: center; margin: 0; padding: 8px 14px; background: rgba(12, 12, 16, .95); border: 1px solid var(--border); border-radius: 16px; opacity: 0; pointer-events: none; transition: opacity .25s; }
   body.tv.hands.hands-on .own { opacity: 1; pointer-events: auto; }
   body.tv.hands .own .scroll-row { display: flex; align-items: center; flex: 0 0 auto; margin: 0 8px; }
   body.tv.hands .own .scroll-row > * { margin: 0 4px; }
@@ -1882,7 +1882,7 @@
 
 </script>
 <script>
-const PAGE = "ab883c0990";
+const PAGE = "e85a694181";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
