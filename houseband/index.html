@@ -1428,12 +1428,12 @@
   }
   async function lead(told) {
     const by = String(told.by || "").trim().replace(/\s+/g, " ").slice(0, 24) || "Someone";
-    let shaped = { off: true, by };
+    let shaped = { off: true, by, quiet: told.quiet ? true : undefined };
     if (!told.off) {
       if (!told.id) return { ok: false, error: "no song" };
       const t = chosenTrack(String(told.id).slice(0, 64));
       shaped = { id: t.id, pos_ms: Math.max(0, +told.pos_ms || 0), rate: Math.min(2, Math.max(0.25, +told.rate || 1)), running: !!told.running,
-        duration_ms: Math.max(0, +told.duration_ms || 0) || t.duration_ms, by, title: String(t.title).slice(0, 200), artists: t.artists.slice(0, 6) };
+        duration_ms: Math.max(0, +told.duration_ms || 0) || t.duration_ms, by, title: String(t.title).slice(0, 200), artists: t.artists.slice(0, 6), quiet: told.quiet ? true : undefined };
     }
     try {
       const sent = Date.now(), got = await rpc("hb_lead", { k: myKey, new_lead: shaped });
@@ -1872,7 +1872,7 @@
 
 </script>
 <script>
-const PAGE = "adfbc02453";
+const PAGE = "e6608b2acc";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1983,10 +1983,11 @@ function leadTake(s, sent, got) {
   const told = s.lead;
   if (!told || told.seq === lead.seq) return;
   if (told.off && !lead.seq) { lead = { seq: told.seq, due: false, off: true }; return; }
-  lead = { seq: told.seq, due: !told.off, off: !!told.off, id: told.id, rate: told.rate, running: told.running, pos: told.pos_ms,
+  if (!told.quiet && !told.off) pick = null;
+  lead = { seq: told.seq, due: !told.off && !pick, off: !!told.off, id: told.id, rate: told.rate, running: told.running, pos: told.pos_ms,
     at: got - (got - sent) / 2 - (told.now - told.at) * 1000, by: told.by };
-  pick = null; hurry = 2;
-  if (told.off) { freeOff(); freeShow(); }
+  hurry = 2;
+  if (told.off && !pick) { freeOff(); freeShow(); }
 }
 function leadApply() {
   if (!lead.due || !state || !state.track || state.track.id !== lead.id) return;
@@ -4961,6 +4962,34 @@ $("jam-back").addEventListener("click", () => {
   render(); pollSoon();
 });
 function pollSoon() { hurry = 2; if (!polling) poll(); }
+let shared = null, sharing = false, shareAfter = 0;
+function screenSend(told, sig) {
+  sharing = true; told.by = whoAmI(); told.quiet = true;
+  cloud.lead(told).then(r => {
+    sharing = false;
+    if (!r.ok) { shareAfter = performance.now() + 5000; return; }
+    shared = sig ? Object.assign(sig, { seq: r.lead.seq }) : null;
+    lead = told.off ? { seq: r.lead.seq, due: false, off: true }
+      : { seq: r.lead.seq, due: false, off: false, id: r.lead.id, rate: r.lead.rate, running: r.lead.running, pos: r.lead.pos_ms, at: performance.now() - (r.lead.now - r.lead.at) * 1000, by: r.lead.by };
+    scrollShow();
+  }).catch(() => { sharing = false; shareAfter = performance.now() + 5000; });
+}
+function screenShare() {
+  if (sharing || seeking || !state || performance.now() < shareAfter) return;
+  const t = state.track, mine = !!pick || (free.on && free.by !== "lead" && free.by !== "dev");
+  if (!mine) {
+    const showing = shared && shared.seq === lead.seq && !lead.off;
+    shared = null;
+    if (showing) screenSend({ off: true }, null);
+    return;
+  }
+  const id = pick || (t && t.id); if (!id) return;
+  const here = !!t && t.id === id, rate = here && free.on && free.id === id ? free.rate : 1, running = here && !!state.playing, pos = here ? Math.max(0, Math.round(rawPos())) : 0;
+  const anchor = running ? pos - performance.now() * rate : pos;
+  if (shared && shared.id === id && shared.running === running && shared.rate === rate && Math.abs(shared.anchor - anchor) < 350) return;
+  screenSend({ id, pos_ms: pos, rate, running, duration_ms: here ? t.duration_ms || 0 : 0 }, { id, running, rate, anchor });
+}
+if (isHost && cloud) setInterval(screenShare, 400);
 function sendToAll(off) {
   const t = state && state.track;
   if (!off && !t) return;
@@ -4968,6 +4997,7 @@ function sendToAll(off) {
   if (!off && isHost && (free.on || pick)) post("/api/dev/transport", { do: "pause" }).catch(() => {});
   const told = off || withMusic ? { off: true } : { id: t.id, pos_ms: Math.max(0, Math.round(rawPos())), rate: free.on && free.id === t.id ? free.rate : 1, running: !!state.playing, duration_ms: t.duration_ms || 0 };
   told.by = whoAmI();
+  if (off && cloud) told.quiet = true;
   (cloud ? cloud.lead(told) : fetch(stateURL + "do=" + encodeURIComponent("/api/lead"), { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(told) })
     .then(r => r.json())).then(r => {
       if (!r.ok) { ownSay("Couldn’t send: " + (r.error || "try again")); return; }
