@@ -38,7 +38,7 @@
   .ear-meter > div { height: 100%; width: 0; background: var(--live); }
   .ear-status { font-size: 14px; color: var(--dim); }
   body:not(.tv) #now-card { order: 1; } body:not(.tv) #hero { order: 2; } body:not(.tv) #strum-card { order: 3; }
-  body:not(.tv) #status { order: 4; } body:not(.tv) #lyrics-card { order: 5; } body:not(.tv) #map-card { order: 6; }
+  body:not(.tv) #status { order: 4; } body.phone #status { order: 3; } body.phone #play-card { order: 4; } body:not(.tv) #lyrics-card { order: 5; } body:not(.tv) #map-card { order: 6; }
   body:not(.tv) #chords-card { order: 7; } body:not(.tv) #details { order: 8; }
 
   /* developer tab (owner only): works as a wide table on a laptop and as stacked rows on a phone */
@@ -230,6 +230,11 @@
   #my-tempo-val { min-width: 3.2em; text-align: center; margin: 0 8px 0 0; }
   .own-link { font-size: 14px; color: var(--dim); text-decoration: underline; cursor: pointer; }
   .own .spare { display: none; }
+  body.phone #play-card:not(.hidden) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding-top: 14px; padding-bottom: 8px; margin-bottom: 8px; }
+  body.phone #play-card .progress, body.phone #play-card .times { flex: 0 0 100%; }
+  body.phone #play-card .progress { margin-top: 0; }
+  body.phone #play-card .scroll-row { margin-top: 8px; }
+  body.phone #play-card .scroll-row button:last-child { margin-right: 0; }
   button .ic { width: 1.25em; height: 1.25em; vertical-align: -.26em; margin-right: .45em; fill: currentColor; }
   button.icon-only .ic { width: 1.6em; height: 1.6em; vertical-align: middle; margin: -.2em .15em; }
   body:not(.tv) .lyrics:not(.unsynced) .ly { cursor: pointer; }
@@ -1841,7 +1846,7 @@
 
 </script>
 <script>
-const PAGE = "45540d8180";
+const PAGE = "6e5b85558f";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1875,6 +1880,14 @@ if (isTablet) {
   $("col-left").appendChild($("map-card"));
   $("own").insertBefore(document.querySelector(".cast-row"), $("song-pick"));
   ["strum-card", "now-card"].forEach(id => $("col-right").insertBefore($(id), $("col-right").firstChild));
+}
+if (!isTV && !isTablet) {
+  document.body.classList.add("phone");
+  const playCard = document.createElement("section");
+  playCard.className = "card own hidden"; playCard.id = "play-card";
+  [document.querySelector("#now-card .progress"), document.querySelector("#now-card .times")]
+    .concat(Array.from(document.querySelectorAll("#own > .scroll-row:not(#own-served)"))).forEach(el => playCard.appendChild(el));
+  $("lyrics-card").parentNode.insertBefore(playCard, $("lyrics-card"));
 }
 const tabletColumns = () => isTablet && getComputedStyle($("col-left")).display === "flex";
 const awake = { lock: null, asking: false };
@@ -4805,6 +4818,7 @@ function scrollShow() {
   const t = state && state.track, moving = !!(t && state.playing), held = state && state.scroll, mine = !!pick || (free.on && free.by !== "lead" && free.by !== "dev");
   const led = !!lead.seq && !lead.off, pct = free.on ? Math.round(free.rate * 100) : 100;
   $("own").classList.remove("hidden");
+  if ($("play-card")) $("play-card").classList.toggle("hidden", !t);
   $("scroll-start").disabled = !t;
   $("scroll-go").disabled = !t || moving;
   $("scroll-stop").disabled = !t || !moving;
