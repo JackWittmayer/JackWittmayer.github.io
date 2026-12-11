@@ -270,12 +270,13 @@
   body.phone #now-card { position: relative; }
   body.phone #join { display: block; position: absolute; right: 10px; top: 10px; width: 64px; z-index: 2; cursor: pointer; }
   body.phone #join.none { display: none; }
-  body.phone #join span { display: none; }
+  body.phone #join > span:not(#cloud-qr) { display: none; }
+  body.phone #cloud-qr { display: block; }
   body.phone #join svg { border-radius: 6px; }
   body.phone #now-card.with-join .now-row { padding-right: 72px; }
   body.phone #join.zoom { position: fixed; left: 0; top: 0; right: 0; bottom: 0; width: auto; z-index: 70; background: rgba(0, 0, 0, .94); display: flex; flex-direction: column; align-items: center; justify-content: center; }
   body.phone #join.zoom svg { width: 78vw; max-width: 340px; border-radius: 10px; }
-  body.phone #join.zoom span { display: block; margin-top: 16px; font-size: 17px; color: #fff; }
+  body.phone #join.zoom > span:not(#cloud-qr) { display: block; margin-top: 16px; font-size: 17px; color: #fff; }
 
   /* hero: capo + the chord to play right now */
   .hero { display: flex; align-items: center; }
@@ -1331,6 +1332,7 @@
   // jackwittmayer.com/houseband/dev (which lands here as ?dev): the owner's way to the Developer dashboard at home.
   // Remembered for ten minutes so that it survives the trip to Google's sign-in page and back.
   if (query.has("dev")) store.set("want-dev", Date.now());
+  else if (!hash.get("access_token") && !accountError) store.set("want-dev", null);
   const wantDev = Date.now() - store.get("want-dev", 0) < 600000;
   const walkIn = !!site.guest && !wantDev && !accountError && ["host", "guest", "account", "door", "left"].every(name => !store.get(name, null));
   if (walkIn) store.set("guest", site.guest);
@@ -1870,7 +1872,7 @@
 
 </script>
 <script>
-const PAGE = "1387964b6e";
+const PAGE = "adfbc02453";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
