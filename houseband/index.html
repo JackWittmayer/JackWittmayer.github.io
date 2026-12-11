@@ -226,6 +226,13 @@
   .scroll-row button { padding: 6px 12px; font-size: 14px; margin-right: 8px; }
   .scroll-row button:disabled { opacity: .35; }
   body.tv .own { display: none; }
+  body.tv.hands .own { display: flex; position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 45; align-items: center; margin: 0; padding: 8px 14px; background: rgba(12, 12, 16, .95); border: 1px solid var(--border); border-radius: 16px; opacity: 0; pointer-events: none; transition: opacity .25s; }
+  body.tv.hands.hands-on .own { opacity: 1; pointer-events: auto; }
+  body.tv.hands .own .scroll-row { display: flex; align-items: center; flex: 0 0 auto; margin: 0 8px; }
+  body.tv.hands .own .scroll-row > * { margin: 0 4px; }
+  body.tv.hands .own .host-mark, body.tv.hands .own .own-msg, body.tv.hands .own .own-me, body.tv.hands .own .jam-people, body.tv.hands #send-all, body.tv.hands #share-stop, body.tv.hands #host-link, body.tv.hands #jam-back { display: none; }
+  body.tv.hands .own .song-pick { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 8px; padding: 10px; background: rgba(12, 12, 16, .97); border: 1px solid var(--border); border-radius: 14px; }
+  body.tv.hands #lyrics .ly { cursor: pointer; }
   .host-mark { display: none; font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin-top: 12px; }
   body.host .host-mark { display: block; }
   .own-k, .own-v { font-size: 13px; color: var(--dim); margin-right: 8px; }
@@ -1872,7 +1879,7 @@
 
 </script>
 <script>
-const PAGE = "e6608b2acc";
+const PAGE = "3d411b0e5a";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1899,6 +1906,31 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 if (isTV) { document.body.classList.add("tv"); $("now-card").appendChild($("strip")); }
+const hands = isTV && !!cloud && cloud.role === "guest" && !/CrKey/.test(navigator.userAgent);
+let lyricsBase = 0, lyricsNudge = 0, handsTimer = 0;
+function lyricsPlace() {
+  const box = $("lyrics"), inner = $("lyrics-inner"), most = Math.max(0, inner.offsetHeight - box.clientHeight * 0.55);
+  lyricsNudge = Math.max(-lyricsBase, Math.min(most - lyricsBase, lyricsNudge));
+  inner.style.transform = `translateY(${-(lyricsBase + lyricsNudge).toFixed(0)}px)`;
+}
+function handsShow() {
+  document.body.classList.add("hands-on");
+  clearTimeout(handsTimer);
+  handsTimer = setTimeout(() => { if (state && state.track && $("song-pick").classList.contains("hidden")) document.body.classList.remove("hands-on"); else handsShow(); }, 3500);
+}
+if (hands) {
+  document.body.classList.add("hands"); document.body.appendChild($("own"));
+  ["mousemove", "mousedown", "keydown", "touchstart"].forEach(kind => document.addEventListener(kind, handsShow, { passive: true }));
+  document.addEventListener("wheel", e => {
+    if (e.target.closest && e.target.closest(".song-list")) return;
+    userScrolledAt = performance.now(); lyricsNudge += e.deltaY; lyricsPlace();
+  }, { passive: true });
+  document.addEventListener("keydown", e => {
+    if (e.code !== "Space" || /INPUT|TEXTAREA/.test(e.target.tagName) || !state || !state.track) return;
+    e.preventDefault(); $(state.playing ? "scroll-stop" : "scroll-go").click();
+  });
+  handsShow();
+}
 const isTablet = !isTV && (/[?&]tablet=1/.test(location.search) ||
   (!!window.matchMedia && matchMedia("(any-pointer: coarse)").matches && Math.min(screen.width, screen.height) >= 600));
 if (isTablet) {
@@ -3217,8 +3249,9 @@ function liveLyrics(pos, duration) {
   if (!el) return;
   if (isTV) {
     const inner = $("lyrics-inner");
-    const y = Math.max(0, Math.min(el.offsetTop - box.clientHeight * 0.3, inner.offsetHeight - box.clientHeight * 0.55));
-    inner.style.transform = `translateY(${-Math.max(0, y).toFixed(0)}px)`;
+    lyricsBase = Math.max(0, Math.min(el.offsetTop - box.clientHeight * 0.3, inner.offsetHeight - box.clientHeight * 0.55));
+    if (performance.now() - userScrolledAt > 6000) lyricsNudge = 0;
+    lyricsPlace();
   } else if (performance.now() - userScrolledAt > 6000) {
     box.scrollTop = el.offsetTop - box.offsetTop - box.clientHeight * 0.32;
   }
@@ -5019,7 +5052,7 @@ function seekTo(e) {
   jumpTo(Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * t.duration_ms);
 }
 $("lyrics").addEventListener("click", e => {
-  if (isTV || !lyrics || !lyrics.synced || e.target.closest("a")) return;
+  if ((isTV && !hands) || !lyrics || !lyrics.synced || e.target.closest("a")) return;
   const line = e.target.closest(".ly"), at = line ? lineTimes[lineEls.indexOf(line)] : null;
   if (at == null) return;
   jumpTo(at - offsetMs); freeShow();
@@ -5044,7 +5077,7 @@ function songsOpen() {
   if (!songs && cloud) songs = [];
   if (!songs) fetch(stateURL + "songs=1", { cache: "no-store" }).then(r => r.json()).then(r => { songs = r.songs || []; songsShow(); }).catch(() => { $("song-list").innerHTML = "<p>Couldn’t load the songs.</p>"; });
 }
-if (!isTV) {
+if (!isTV || hands) {
   const bar = $("bar").parentNode;
   bar.addEventListener("pointerdown", e => { if (!state || !state.track) return; seeking = true; try { bar.setPointerCapture(e.pointerId); } catch (error) {} seekTo(e); });
   bar.addEventListener("pointermove", e => { if (seeking) seekTo(e); });
