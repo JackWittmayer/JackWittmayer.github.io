@@ -1859,7 +1859,7 @@
 
 </script>
 <script>
-const PAGE = "1b531ddba4";
+const PAGE = "3d0ca9ad7a";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -4843,7 +4843,7 @@ function scrollShow() {
   $("scroll-stop").classList.toggle("spare", !moving);
   $("scroll-back").classList.toggle("hidden", !mine);
   $("scroll-back-t").textContent = led && lead.by ? "Back to " + lead.by : "Back to the music";
-  $("cast-screen").classList.toggle("hidden", !(cloud && cloud.castLink));
+  $("cast-screen").classList.toggle("hidden", !(isHost && cloud && cloud.castLink));
   $("cast-screen-t").textContent = nearScreen.on ? "Stop casting" : "Cast to screen";
   $("share-stop").classList.toggle("hidden", !(isHost && led));
   $("own-me").classList.toggle("hidden", isHost || !myName);
@@ -4874,7 +4874,7 @@ function nameAsk(again) {
 }
 function ownSay(text, longer) { $("own-msg").textContent = text; ownSaid = performance.now() + (longer || 0); }
 const castContext = () => window.cast.framework.CastContext.getInstance();
-if (cloud && cloud.castLink && !isTV) {
+if (isHost && cloud && cloud.castLink) {
   window.__onGCastApiAvailable = ok => {
     if (!ok || !window.cast || !window.cast.framework) return;
     castContext().setOptions({ receiverApplicationId: "84912283", autoJoinPolicy: window.chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED });
