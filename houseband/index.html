@@ -1139,7 +1139,7 @@
         <div class="art" id="art"></div>
         <div class="meta">
           <div class="title" id="title">Nothing playing</div>
-          <div class="artist" id="artist">Start a song on Spotify</div>
+          <div class="artist" id="artist"></div>
           <div class="prep hidden" id="prep"><i id="prep-chords" title="Chords">♯</i><i id="prep-lyrics" title="Lyrics follow the song">≡</i><i id="prep-rhythm" title="Rhythm heard">♩</i></div>
         </div>
       </div>
@@ -1859,7 +1859,7 @@
 
 </script>
 <script>
-const PAGE = "3d0ca9ad7a";
+const PAGE = "c249ddae88";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1964,6 +1964,7 @@ let pick = null, lead = { seq: 0, due: false }, myName = "", songs = null, ownSa
 const nearScreen = { ready: false, on: false };
 try { myName = localStorage.getItem("hb-name") || ""; } catch (e) {}
 const isHost = !isTV && (cloud ? cloud.role === "host" : /[?&]host=1/.test(location.search));
+const hostSide = () => isHost || !!(state && state.can_control) || !!(cloud && cloud.role === "host");
 const whoAmI = () => myName || (isHost || (state && state.can_control) ? "Host" : "");
 function leadTake(s, sent, got) {
   const told = s.lead;
@@ -2968,11 +2969,12 @@ function render() {
     $("prep").classList.remove("hidden");
     $("art").style.backgroundImage = t.art ? `url("${t.art}")` : "";
     $("total").textContent = fmt(t.duration_ms);
-    $("device").textContent = /^Spotify has stopped/.test(s.spotify_error || "") ? s.spotify_error : s.playing ? (t.device ? "on " + t.device : "") : "Paused";
+    $("device").textContent = hostSide() && /^Spotify has stopped/.test(s.spotify_error || "") ? s.spotify_error : s.playing ? (t.device ? "on " + t.device : "") : "Paused";
   } else {
     $("title").textContent = "Nothing playing";
     $("prep").classList.add("hidden");
-    $("artist").textContent = /^Spotify has stopped/.test(s.spotify_error || "") ? s.spotify_error : s.spotify_error ? "Can't reach Spotify" : isTV ? (cloud ? "Start a song on Spotify, or find one in the app" : "Start a song on Spotify") : "Find a song below, or start one on Spotify";
+    $("artist").textContent = !hostSide() ? (s.spotify_error ? "Can’t connect right now" : isTV ? "Play a song to start" : "Find a song below")
+      : /^Spotify has stopped/.test(s.spotify_error || "") ? s.spotify_error : s.spotify_error ? "Can't reach Spotify" : isTV ? (cloud ? "Start a song on Spotify, or find one in the app" : "Start a song on Spotify") : "Find a song below, or start one on Spotify";
     $("art").style.backgroundImage = "";
     $("device").textContent = "";
   }
@@ -3001,7 +3003,8 @@ function render() {
   const status = $("status");
   status.classList.toggle("slim", !!t && lineEls.length > 0);
   if (!t) {
-    status.innerHTML = isTV || earKey ? `<div class="mark">House <b>Band</b></div><div class="big">Press play on Spotify</div>` + (cloud ? "Or press Find a song, bottom left, to choose one without Spotify." : "Chords, capo, strumming and lyrics show up here.")
+    status.innerHTML = !hostSide() ? `<div class="mark">House <b>Band</b></div>` + (isTV || earKey ? `<div class="big">Play a song</div>Chords and lyrics show up here.` : `<div class="big">Find a song</div>Search above.`)
+      : isTV || earKey ? `<div class="mark">House <b>Band</b></div><div class="big">Press play on Spotify</div>` + (cloud ? "Or press Find a song, bottom left, to choose one without Spotify." : "Chords, capo, strumming and lyrics show up here.")
       : `<div class="mark">House <b>Band</b></div><div class="big">Find a song</div>Search above, or press play on Spotify.`;
     status.classList.remove("hidden");
   } else if (!a && st === "error") {
