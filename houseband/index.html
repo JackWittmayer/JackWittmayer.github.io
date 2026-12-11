@@ -133,6 +133,9 @@
   #amp-card .rh-row.bare { display: none; }      /* Mode and Parts say nothing until the amp is connected */
   a.pill { text-decoration: none; display: inline-block; }
   .site-person { display: flex; align-items: center; margin: 6px 0; }
+  .jam-list { display: flex; flex-wrap: wrap; }
+  .jam-list button { margin: 4px 8px 4px 0; }
+  .jam-list button .ic { margin: 0 0 0 .5em; width: 1em; height: 1em; vertical-align: -.12em; }
   .site-person .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .site-person .why { margin: 0 10px; }
   .rh-head { display: flex; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
@@ -1070,6 +1073,11 @@
       <span class="dev-msg">only for songs whose chords fit the beat</span>
     </div>
   </div>
+  <div class="card hidden" id="jam-card">
+    <div class="label">In the jam now</div>
+    <div class="jam-list" id="jam-list"></div>
+    <div class="why" id="jam-list-say"></div>
+  </div>
   <div class="card hidden" id="site-card">
     <div class="label">Website version (parties)</div>
     <div class="why" style="margin-top:0">House Band without this house: on any laptop, open <b>jackwittmayer.com/houseband</b>, sign in, then sign in to Spotify, and plug the laptop into a TV. Friends scan the code on that screen (no sign-in for them).</div>
@@ -1354,6 +1362,7 @@
   const jamTry = () => !jam.old || Date.now() - jam.oldAt > 30000;
   const jamMissing = e => { if (e.status === 404) { jam.old = true; jam.oldAt = Date.now(); } };
   function jamTake(got, sent, back) {
+    if (got.booted && role === "guest") { try { localStorage.removeItem("hb-name"); } catch (e) {} leave(); return; }
     if (got.people) jam.people = got.people;
     jam.looking = got.songs && !jam.plain ? got.songs : null;
     const finder = got.state && got.state.finder;
@@ -1858,7 +1867,7 @@
 
 </script>
 <script>
-const PAGE = "280bfd3933";
+const PAGE = "efdb4b96b6";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -3804,6 +3813,7 @@ function renderDev() {
   if (d.site_link && $("site-link").value !== d.site_link) $("site-link").value = d.site_link;
   if (d.site) $("site-say").textContent = `${d.site.sent} songs are in the website’s store` + (d.site.left ? `, ${d.site.left} still to send` : "") + (d.site.error ? `. ${d.site.error}` : ".");
   if (d.site_people) drawSitePeople(d.site_people, d.site_people_error);
+  drawJamPeople(d.jam_people || []);
   $("mates-card").classList.toggle("hidden", !d.dev_link);
   if (d.dev_link && $("mates-link").value !== d.dev_link) { $("mates-link").value = d.dev_link; $("mates-qr").innerHTML = d.dev_qr || ""; }
   // what is built and what is coming (roadmap.json in the project)
@@ -3917,6 +3927,21 @@ function drawSitePeople(people, error) {
   }
   if (error) $("site-people-say").textContent = error;
 }
+let jamListDrawn = null;
+function drawJamPeople(people) {
+  const key = people.join("|");
+  $("jam-card").classList.toggle("hidden", !people.length && !$("jam-list-say").textContent);
+  if (key === jamListDrawn) return;
+  jamListDrawn = key;
+  $("jam-list").innerHTML = people.map(name => `<button class="pill" type="button" data-boot="${esc(name)}" aria-label="Remove ${esc(name)}" title="Remove ${esc(name)}">${esc(name)}<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7l-1.4-1.4L9.2 12 2.9 5.7l1.4-1.4 6.3 6.3 6.3-6.3z"/></svg></button>`).join("");
+}
+$("jam-list").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-boot]"); if (!b) return;
+  b.disabled = true; $("jam-list-say").textContent = "";
+  const r = await post("/api/dev/boot", { name: b.dataset.boot }).catch(() => null);
+  if (r && r.ok) drawJamPeople(r.people || []);
+  else { b.disabled = false; $("jam-list-say").textContent = (r && r.error) || "Couldn’t reach the server."; }
+});
 async function siteApprove(email, on) {
   $("site-people-say").textContent = "…";
   const r = await post("/api/dev/site/approve", { email, on });
