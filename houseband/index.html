@@ -1151,7 +1151,6 @@
           <button class="secondary icon-only" id="scroll-start" type="button" aria-label="Start over" title="Start over"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.6v14H6zM20 5v14L9.6 12z"/></svg></button>
           <button class="secondary icon-only" id="scroll-go" type="button" aria-label="Play" title="Play"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
           <button class="secondary icon-only" id="scroll-stop" type="button" aria-label="Pause" title="Pause"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
-          <button class="secondary hidden" id="scroll-back" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg><span id="scroll-back-t">Back to the music</span></button>
           <button class="secondary hidden" id="share-stop" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>Stop sharing</button>
         </div>
         <div class="scroll-row own-tempo">
@@ -1859,7 +1858,7 @@
 
 </script>
 <script>
-const PAGE = "c249ddae88";
+const PAGE = "8f617b2c7e";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2752,17 +2751,16 @@ function fitLyricLines() {
   const els = lineEls.filter(e => !e.classList.contains("gap") && !e.classList.contains("crow"));
   if (!els.length || !els[0].clientWidth) return;
   els.forEach(e => { e.style.fontSize = ""; e.classList.add("one", "cur"); });
-  const cs = getComputedStyle(els[0]), pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
-  const size = els.map(e => parseFloat(getComputedStyle(e).fontSize)), need = els.map(e => lineSpill(e, pad));
-  const smallest = .62, shrink = (e, i, by) => {
-    const f = Math.max(smallest, by);
-    e.style.fontSize = (size[i] * f).toFixed(2) + "px";
-    if (f > by) e.classList.remove("one");
-    return f;
-  };
-  const scale = els.map((e, i) => need[i] > 1 ? shrink(e, i, .985 / need[i]) : 1);
+  const cs = getComputedStyle(els[0]), pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), base = parseFloat(cs.fontSize);
+  const need = els.map(e => lineSpill(e, pad)), ranked = need.slice().sort((a, b) => a - b);
+  const mostLines = ranked[Math.min(ranked.length - 1, Math.floor(ranked.length * .8))];
+  const scale = mostLines <= 1 ? 1 : Math.max(isTV ? .62 : .8, .985 / mostLines);
+  els.forEach((e, i) => {
+    if (scale < 1) e.style.fontSize = (base * scale).toFixed(2) + "px";
+    if (need[i] > 1 && need[i] * scale > .985) e.classList.remove("one");
+  });
   const still = els.map(e => e.classList.contains("one") ? lineSpill(e, pad) : 0);
-  els.forEach((e, i) => { if (still[i] > 1) shrink(e, i, scale[i] * .985 / still[i]); e.classList.remove("cur"); });
+  els.forEach((e, i) => { if (still[i] > 1) e.classList.remove("one"); e.classList.remove("cur"); });
   lyricsFittedAt = $("lyrics").clientWidth;
   live.line = -2;
 }
@@ -4844,8 +4842,6 @@ function scrollShow() {
   $("scroll-stop").disabled = !t || !moving;
   $("scroll-go").classList.toggle("spare", moving);
   $("scroll-stop").classList.toggle("spare", !moving);
-  $("scroll-back").classList.toggle("hidden", !mine);
-  $("scroll-back-t").textContent = led && lead.by ? "Back to " + lead.by : "Back to the music";
   $("cast-screen").classList.toggle("hidden", !(isHost && cloud && cloud.castLink));
   $("cast-screen-t").textContent = nearScreen.on ? "Stop casting" : "Cast to screen";
   $("share-stop").classList.toggle("hidden", !(isHost && led));
@@ -5050,11 +5046,6 @@ $("scroll-go").addEventListener("click", () => {
 });
 $("scroll-start").addEventListener("click", () => { jumpTo(0); freeShow(); });
 $("scroll-stop").addEventListener("click", () => { if (!state || !state.track) return; freeStop(); freeShow(); render(); });
-$("scroll-back").addEventListener("click", () => {
-  pick = null; visit = null; resume = null; freeOff(); freeShow();
-  if (lead.seq && !lead.off) lead.due = true;
-  render(); pollSoon();
-});
 function tapBeat(stamp) {
   if (free.on) { $("rh-tap-msg").textContent = "Taps are off at a practice tempo (there is no music to tap to)."; return; }
   if (!rh.on || !state || !state.playing || !state.track) return;
