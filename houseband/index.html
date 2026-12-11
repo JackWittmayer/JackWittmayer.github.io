@@ -233,6 +233,8 @@
   body.tv.hands .own .host-mark, body.tv.hands .own .own-msg, body.tv.hands .own .own-me, body.tv.hands .own .jam-people, body.tv.hands #send-all, body.tv.hands #share-stop, body.tv.hands #host-link, body.tv.hands #jam-back { display: none; }
   body.tv.hands .own .song-pick { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 8px; padding: 10px; background: rgba(12, 12, 16, .97); border: 1px solid var(--border); border-radius: 14px; }
   body.tv.hands #lyrics .ly { cursor: pointer; }
+  body.tv.hands .own .transpose { flex: 0 0 auto; flex-wrap: nowrap; margin: 0 8px; }
+  body.tv.hands .own .transpose button { margin: 0 6px; }
   .host-mark { display: none; font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin-top: 12px; }
   body.host .host-mark { display: block; }
   .own-k, .own-v { font-size: 13px; color: var(--dim); margin-right: 8px; }
@@ -1879,7 +1881,7 @@
 
 </script>
 <script>
-const PAGE = "3d411b0e5a";
+const PAGE = "0088d4a166";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -1920,6 +1922,7 @@ function handsShow() {
 }
 if (hands) {
   document.body.classList.add("hands"); document.body.appendChild($("own"));
+  $("own").insertBefore($("tr-down").parentNode, $("own-served"));
   ["mousemove", "mousedown", "keydown", "touchstart"].forEach(kind => document.addEventListener(kind, handsShow, { passive: true }));
   document.addEventListener("wheel", e => {
     if (e.target.closest && e.target.closest(".song-list")) return;
@@ -2211,7 +2214,7 @@ const normName = s => String(s || "").toLowerCase().replace(/[^a-z]/g, "").repla
 const SHAPE_TABLE = {"shapes": {"C": "x32010", "Cm": "x35543", "C7": "x32310", "Cm7": "x35343", "Cmaj7": "x32000", "Csus2": "x30010", "Csus4": "x33011", "C5": "x355xx", "Cdim": "x3454x", "Cm7b5": "x3434x", "Cadd9": "x32033", "C6": "x35553", "C#": "x46664", "C#m": "x46654", "C#7": "x46464", "C#m7": "x46454", "C#maj7": "x46564", "C#sus2": "x46644", "C#sus4": "x46674", "C#5": "x466xx", "C#dim": "x4565x", "C#m7b5": "x4545x", "C#add9": "x46664", "C#6": "x46664", "D": "xx0232", "Dm": "xx0231", "D7": "xx0212", "Dm7": "xx0211", "Dmaj7": "xx0222", "Dsus2": "xx0230", "Dsus4": "xx0233", "D5": "x577xx", "Ddim": "x5676x", "Dm7b5": "x5656x", "Dadd9": "x57775", "D6": "x57775", "Eb": "x68886", "Ebm": "x68876", "Eb7": "x68686", "Ebm7": "x68676", "Ebmaj7": "x68786", "Ebsus2": "x68866", "Ebsus4": "x68896", "Eb5": "x688xx", "Ebdim": "x6787x", "Ebm7b5": "x6767x", "Ebadd9": "x68886", "Eb6": "x68886", "E": "022100", "Em": "022000", "E7": "020100", "Em7": "022033", "Emaj7": "021100", "Esus2": "x79977", "Esus4": "022200", "E5": "022xxx", "Edim": "x7898x", "Em7b5": "x7878x", "Eadd9": "024100", "E6": "x79997", "F": "133211", "Fm": "133111", "F7": "131211", "Fm7": "131111", "Fmaj7": "xx3210", "Fsus4": "133311", "F5": "133xxx", "Fm7b5": "x8989x", "Fadd9": "133211", "F6": "133211", "F#": "244322", "F#m": "244222", "F#7": "242322", "F#m7": "242222", "F#maj7": "2x332x", "F#sus4": "244422", "F#5": "244xxx", "F#add9": "244322", "F#6": "244322", "G": "320003", "Gm": "355333", "G7": "320001", "Gm7": "353333", "Gmaj7": "320002", "Gsus4": "330013", "G5": "355xxx", "Gadd9": "320203", "G6": "355433", "Ab": "466544", "Abm": "466444", "Ab7": "464544", "Abm7": "464444", "Abmaj7": "4x554x", "Absus4": "466644", "Ab5": "466xxx", "Abadd9": "466544", "Ab6": "466544", "A": "x02220", "Am": "x02210", "A7": "x02020", "Am7": "x02010", "Amaj7": "x02120", "Asus2": "x02200", "Asus4": "x02230", "A5": "x022xx", "Aadd9": "x02420", "A6": "577655", "Bb": "x13331", "Bbm": "x13321", "Bb7": "x13131", "Bbm7": "x13121", "Bbmaj7": "x13231", "Bbsus2": "x13311", "Bbsus4": "x13341", "Bb5": "x133xx", "Bbdim": "x1232x", "Bbm7b5": "x1212x", "Bbadd9": "x13331", "Bb6": "x13331", "B": "x24442", "Bm": "x24432", "B7": "x21202", "Bm7": "x20202", "Bmaj7": "x24342", "Bsus2": "x24422", "Bsus4": "x24452", "B5": "x244xx", "Bdim": "x2343x", "Bm7b5": "x2323x", "Badd9": "x24442", "B6": "x24442", "D/F#": "200232", "G/B": "x20003", "C/G": "332010", "C/B": "x22010", "Am/G": "302210", "Em9": "022032", "A7sus4": "x02030", "D/A": "x00232", "G/D": "xx0003", "E7sus4": "020200", "Dm/F": "xx3231", "A/C#": "x42220", "E/G#": "422100", "Am/C": "x32210"}, "easy": ["A", "Am", "C", "D", "Dm", "E", "Em", "F", "G"]};
 let my = { inst: "guitar", t: 0, mode: null };
 try { my = Object.assign(my, JSON.parse(localStorage.getItem("gd-my") || "{}")); } catch (e) {}
-const personal = () => !isTV && !!state && state.can_control === false;
+const personal = () => (!isTV || hands) && !!state && state.can_control === false;
 function saveMy() { try { localStorage.setItem("gd-my", JSON.stringify(my)); } catch (e) {} drawn = {}; render(); }
 function guitarShape(name) {
   name = name.replace(/[A-G][#b]?/g, n => n in NOTE_NUM ? NOTE_NAMES[NOTE_NUM[n]] : n);
