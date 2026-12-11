@@ -872,6 +872,7 @@
   <input id="name-input" maxlength="24" autocomplete="given-name" placeholder="Your name">
   <button class="secondary" id="name-go" type="submit">Join</button>
   <a class="own-link hidden" id="name-cancel" href="#">Cancel</a>
+  <a class="own-link hidden" id="name-host" href="#">Host a jam instead</a>
 </form></div>
 <nav class="tabs hidden" id="tabs">
   <button type="button" data-tab="play" class="on">Play along</button>
@@ -1266,7 +1267,7 @@
 </main>
 </div>
 
-<script>window.HOUSE_BAND_SITE = {"supabase": "https://exzvytqqlkbuerldmcsr.supabase.co", "anon": "sb_publishable_fT4HyJIFjqjCx8ZkDh7ZwA_C8N095mS", "spotify_client": "5fee50cfed1047a88adecb3a216d7aaa", "redirect": "https://jackwittmayer.com/houseband/"};</script>
+<script>window.HOUSE_BAND_SITE = {"supabase": "https://exzvytqqlkbuerldmcsr.supabase.co", "anon": "sb_publishable_fT4HyJIFjqjCx8ZkDh7ZwA_C8N095mS", "spotify_client": "5fee50cfed1047a88adecb3a216d7aaa", "redirect": "https://jackwittmayer.com/houseband/", "guest": "3z2cc8vd3otlcnkbzqr8olol"};</script>
 <script>
 /* House Band, the website version (jackwittmayer.com/houseband). No House Band server is behind this page: this file
    stands in for it. tools/site.py puts it, and the settings in window.HOUSE_BAND_SITE, ahead of the page's own script.
@@ -1297,7 +1298,7 @@
   };
   const hash = new URLSearchParams(location.hash.slice(1)), query = new URLSearchParams(location.search);
   if (hash.get("host")) store.set("host", hash.get("host"));
-  if (hash.get("g")) { store.set("guest", hash.get("g")); store.set("left", null); }
+  if (hash.get("g")) { store.set("guest", hash.get("g")); store.set("left", null); store.set("door", null); }
   if (hash.get("access_token") && hash.get("refresh_token"))      // back from the account sign-in (Google, through the store)
     store.set("account", { access: hash.get("access_token"), refresh: hash.get("refresh_token"), until: Date.now() + ((+hash.get("expires_in") || 3600) - 60) * 1000 });
   const accountError = hash.get("error_description") || "";
@@ -1306,6 +1307,9 @@
   // Remembered for ten minutes so that it survives the trip to Google's sign-in page and back.
   if (query.has("dev")) store.set("want-dev", Date.now());
   const wantDev = Date.now() - store.get("want-dev", 0) < 600000;
+  if (query.has("host") && !store.get("host", null)) { store.set("guest", null); store.set("door", true); }
+  const walkIn = !!site.guest && !wantDev && !accountError && ["host", "guest", "account", "door", "left"].every(name => !store.get(name, null));
+  if (walkIn) store.set("guest", site.guest);
   if (location.hash) history.replaceState(null, "", location.pathname + location.search);   // keys don't stay in the address bar
   const hostKey = cameAsGuest ? null : store.get("host", null);
   const role = hostKey ? "host" : store.get("guest", null) ? "guest" : "none";
@@ -1686,15 +1690,17 @@
          <button class="secondary" id="cloud-again" type="button">Check again</button>` + out :
       account.state === "trouble" ?
         `<p>Can’t connect right now.</p><button class="secondary" id="cloud-again" type="button">Try again</button>` + out :
-        (store.get("left", false) ? `<p><b>You’ve left the jam.</b> Scan the code on its screen to join again.</p>` : "") +
-        `<p>A jam screen that follows Spotify: chords and lyrics for whatever is playing.</p>
-         <button class="secondary" id="cloud-google" type="button">Sign in with Google</button>` +
+        (store.get("left", false) ? `<p><b>You’ve left the jam.</b>${site.guest ? "" : " Scan the code on its screen to join again."}</p>` : "") +
+        (site.guest ? `<button class="secondary" id="cloud-join" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5-5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8v14z"/></svg>Join the jam</button>` :
+          `<p>A jam screen that follows Spotify: chords and lyrics for whatever is playing.</p>`) +
+        `<button class="secondary" id="cloud-google" type="button">Sign in with Google</button>` +
          (site.spotify_accounts ? `<button class="secondary" id="cloud-spotify" type="button">Sign in with Spotify</button>` : "") +
          (account.error ? `<p class="oops">${clean(account.error)}</p>` : "") +
-        `<p>Sign in to host a jam. New here? Signing in makes your account; the owner approves it.</p>
-         <p class="small"><b>Joining a jam?</b> Scan the code on its screen instead: no sign-in needed.</p>`) + `</div>`;
+        `<p>Sign in to host a jam. New here? Signing in makes your account; the owner approves it.</p>` +
+         (site.guest ? "" : `<p class="small"><b>Joining a jam?</b> Scan the code on its screen instead: no sign-in needed.</p>`)) + `</div>`;
     const on = (id, what) => { const el = document.getElementById(id); if (el) el.addEventListener("click", e => { e.preventDefault(); what(el); }); };
     on("cloud-sign", el => { el.disabled = true; signIn(); });
+    on("cloud-join", () => { store.set("guest", site.guest); store.set("left", null); store.set("door", null); location.replace(location.pathname); });
     on("cloud-google", el => { el.disabled = true; accountSignIn("google"); });
     on("cloud-spotify", el => { el.disabled = true; accountSignIn("spotify"); });
     on("cloud-again", () => checkAccount());
@@ -1827,6 +1833,7 @@
     tv: (role === "host" && (wantScreen ? wantScreen === "tv" : wide)) || (role === "guest" && query.get("screen") === "tv"),     // the host's big screen is the TV screen
     castLink: () => { const key = role === "guest" ? myKey : (/#g=([^&]+)/.exec(guestLink) || [])[1]; return key ? here + "?screen=tv#g=" + key : ""; },
     phoneLink: location.pathname + "?screen=phone",
+    hostDoor: role === "guest" && !!site.guest && myKey === site.guest ? location.pathname + "?host" : "",
     calls: () => calls,
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
@@ -1834,7 +1841,7 @@
 
 </script>
 <script>
-const PAGE = "f6b1e4a46c";
+const PAGE = "45540d8180";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -3521,6 +3528,7 @@ async function poll() {
     if (document.body.classList.contains("rb") !== (s.look !== "classic")) { document.body.classList.toggle("rb", s.look !== "classic"); drawn = {}; }
     $("tabs").classList.toggle("hidden", isTV || isHost || !s.can_control);
     $("name-ask").classList.toggle("hidden", !(s.can_control === false && !isTV && !isHost && !earKey && (!myName || renaming)));   // friends on the Wi-Fi: look, don't touch
+    if (cloud && cloud.hostDoor && !myName && !renaming) { $("name-host").href = cloud.hostDoor; $("name-host").classList.remove("hidden"); }
     if (held && s.track && held.id === s.track.id && performance.now() < held.until) s.prefs = Object.assign({}, s.prefs, held.values);
     if (state && (s.clock || "") !== (state.clock || "")) clockTrim = 0;
     if (free.on) {      // practice tempo goes on through Spotify's "paused"; another song, or the end of this one, ends it
@@ -4829,6 +4837,7 @@ function nameAsk(again) {
   $("name-t").textContent = again ? "Change your name" : "What’s your name?";
   $("name-go").textContent = again ? "Save" : "Join";
   $("name-cancel").classList.toggle("hidden", !again);
+  $("name-host").classList.add("hidden");
   $("name-ask").classList.toggle("hidden", !again);
   if (again) { $("name-input").value = myName; $("name-input").focus(); }
 }
