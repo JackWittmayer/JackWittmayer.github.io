@@ -1858,7 +1858,7 @@
 
 </script>
 <script>
-const PAGE = "8f617b2c7e";
+const PAGE = "280bfd3933";
 // Timed chords (the sliding highway and the chord NOW/NEXT) are switched off: without the audio the timing was
 // too far off to play along with. Set to true to bring them back. Lyrics and the lit-up part don't depend on it.
 const CHORD_TIMING = false;
@@ -2752,15 +2752,20 @@ function fitLyricLines() {
   if (!els.length || !els[0].clientWidth) return;
   els.forEach(e => { e.style.fontSize = ""; e.classList.add("one", "cur"); });
   const cs = getComputedStyle(els[0]), pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), base = parseFloat(cs.fontSize);
-  const need = els.map(e => lineSpill(e, pad)), ranked = need.slice().sort((a, b) => a - b);
-  const mostLines = ranked[Math.min(ranked.length - 1, Math.floor(ranked.length * .8))];
-  const scale = mostLines <= 1 ? 1 : Math.max(isTV ? .62 : .8, .985 / mostLines);
-  els.forEach((e, i) => {
-    if (scale < 1) e.style.fontSize = (base * scale).toFixed(2) + "px";
-    if (need[i] > 1 && need[i] * scale > .985) e.classList.remove("one");
-  });
+  const need = els.map(e => lineSpill(e, pad));
+  const wrap = e => { e.classList.remove("one"); return 1; };
+  const shrink = (e, by) => {
+    const f = Math.max(.62, by);
+    e.style.fontSize = (base * f).toFixed(2) + "px";
+    if (f > by) e.classList.remove("one");
+    return f;
+  };
+  const scale = els.map((e, i) => need[i] <= 1 ? 1 : isTV ? shrink(e, .985 / need[i]) : wrap(e));
   const still = els.map(e => e.classList.contains("one") ? lineSpill(e, pad) : 0);
-  els.forEach((e, i) => { if (still[i] > 1) e.classList.remove("one"); e.classList.remove("cur"); });
+  els.forEach((e, i) => {
+    if (still[i] > 1) { if (isTV) shrink(e, scale[i] * .985 / still[i]); else wrap(e); }
+    e.classList.remove("cur");
+  });
   lyricsFittedAt = $("lyrics").clientWidth;
   live.line = -2;
 }
